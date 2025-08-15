@@ -5,4 +5,4 @@ edition = "2024"
 
 [dependencies]
 egui-macroquad = "0.17.3"
-macroquad = "0.4.14"
+macroquad = {version = "0.4.14", features = ["audio"]}

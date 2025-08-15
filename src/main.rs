@@ -1,4 +1,5 @@
 use egui_macroquad::*;
+use macroquad::audio::*;
 use macroquad::prelude::*;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -7,8 +8,8 @@ const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
 LA theme with gradient as you move across slides
+
 for each slide have a ring buffer of screenshots where every second a screenshot is taken and put in the ring buffer, then later there'll be a zoomed out slide showing all the slides
-game of life slide
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
@@ -101,9 +102,9 @@ impl<'a> TextHelper<'a> {
     fn h3(&mut self, msg: &str) {
         self.heading(3, msg);
     }
-    // fn h4(&mut self, msg: &str) {
-    //     self.heading(4, msg);
-    // }
+    fn h4(&mut self, msg: &str) {
+        self.heading(4, msg);
+    }
 
     fn draw(&self) {
         let mut laid_out_instructions: Vec<LaidOutTextInstruction> = vec![];
@@ -374,14 +375,27 @@ async fn main() {
     //     .await
     //     .unwrap();
     let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
+    let sound_laser = load_sound("./laser.wav").await.unwrap();
+    let sound_bye = load_sound("./goodbye.wav").await.unwrap();
+    let music_horror = load_sound("./horror.wav").await.unwrap();
+    let sick_theme = load_sound("./sick-theme.wav").await.unwrap();
 
     let namedrop_slide_number = 17;
 
     let mut saved_ss: Option<Image> = None;
-    let mut slide_number: i32 = 18;
+    let mut slide_number: i32 = 14;
     let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     let mut game_of_life: Option<GameOfLifeState> = None;
+
+    play_sound(
+        &music_horror,
+        PlaySoundParams {
+            looped: true,
+            volume: 1.,
+        },
+    );
+    let mut horror_playing = true;
     loop {
         if is_key_pressed(KeyCode::Escape) {
             return;
@@ -397,6 +411,7 @@ async fn main() {
 
         if is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left) {
             let (mouse_x, mouse_y) = mouse_position();
+            play_sound_once(&sound_laser);
             bouncy_balls
                 .entry(slide_number)
                 .or_default()
@@ -423,7 +438,14 @@ async fn main() {
                 },
             );
         } else {
-            clear_background(PINK);
+            match slide_number {
+                n if n < namedrop_slide_number => {
+                    clear_background(PINK);
+                }
+                _otherwise => {
+                    clear_background(ORANGE);
+                }
+            }
 
             draw_line(
                 40.0 + slide_number as f32 * 40.0,
@@ -503,6 +525,18 @@ async fn main() {
                     t.h0("* no presentation software");
                 }
                 17 => {
+                    if horror_playing {
+                        stop_sound(&music_horror);
+
+                        play_sound(
+                            &sick_theme,
+                            PlaySoundParams {
+                                looped: true,
+                                volume: 1.,
+                            },
+                        );
+                        horror_playing = false;
+                    }
                     clear_background(namedrop_slide_state.get_color());
                     t.h3("welcome to");
                     t.h0("MICROSOFT POWERPOINT");
@@ -534,6 +568,7 @@ async fn main() {
                         game_of_life.toggle_paused();
                     }
                 }
+                20 => t.h4("??? shorter name ???"),
 
                 _otherwise => {
                     // nothing to see here
@@ -557,6 +592,7 @@ async fn main() {
 
                     if !ball.is_onscreen() {
                         balls.swap_remove(i);
+                        play_sound_once(&sound_bye);
                     }
                 }
             }
