@@ -1,5 +1,7 @@
 use egui_macroquad::*;
 use macroquad::prelude::*;
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 const DEBUG_TEXT_LAYOUT: bool = false;
 
@@ -185,19 +187,77 @@ impl NamedropSlideState {
     }
 }
 
+static ALL_COLORS: LazyLock<Vec<Color>> = LazyLock::new(|| {
+    vec![
+        DARKGRAY, ORANGE, PINK, RED, LIME, SKYBLUE, BLUE, VIOLET, DARKPURPLE, WHITE, BLACK,
+    ]
+});
+struct BouncyBallState {
+    x: f32,
+    y: f32,
+    xvel: f32,
+    yvel: f32,
+    radius: f32,
+    color: Color,
+}
+fn frand() -> f32 {
+    return (macroquad::rand::rand() as f32) / (u32::MAX as f32);
+}
+
+impl BouncyBallState {
+    fn step(&mut self, delta: f32) {
+        self.x += delta * self.xvel;
+        self.y += delta * self.yvel;
+    }
+
+    fn draw(&self) {
+        draw_circle(self.x, self.y, self.radius, self.color);
+    }
+
+    fn random(x: f32, y: f32) -> Self {
+        let xvel = 100.0 + screen_width() * (frand() - 0.5);
+        let yvel = 50.0 + 130.0 * (frand() - 0.5);
+        let radius = 15.0 + 30.0 * frand();
+        let color_idx = macroquad::rand::rand() as usize % ALL_COLORS.len();
+        let color = ALL_COLORS[color_idx];
+        Self {
+            x,
+            y,
+            xvel,
+            yvel,
+            radius,
+            color,
+        }
+    }
+
+    fn is_onscreen(&self) -> bool {
+        if self.x < -self.radius
+            || self.y < -self.radius
+            || self.x > screen_width() + self.radius
+            || self.y > screen_height() + self.radius
+        {
+            return false;
+        }
+        return true;
+    }
+}
+
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
-    set_fullscreen(true);
+    // set_fullscreen(true);
+    macroquad::rand::srand(100);
 
     // let font = load_ttf_font("/Users/kshitijlauria/Library/Fonts/SourceCodePro-Regular.ttf")
     //     .await
     //     .unwrap();
     let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
 
+    let namedrop_slide_number = 17;
+
     let mut saved_ss: Option<Image> = None;
     let mut slide_number: i32 = 16;
     let mut namedrop_slide_state = NamedropSlideState::new();
-    let namedrop_slide_number = 17;
+    let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     loop {
         if is_key_pressed(KeyCode::Escape) {
             return;
@@ -211,6 +271,13 @@ async fn main() {
             slide_number -= 1;
         }
 
+        if is_mouse_button_down(MouseButton::Left) {
+            let (mouse_x, mouse_y) = mouse_position();
+            bouncy_balls
+                .entry(slide_number)
+                .or_default()
+                .push(BouncyBallState::random(mouse_x, mouse_y));
+        }
         let delta = get_frame_time();
 
         if let Some(ref mut ss) = saved_ss {
@@ -321,12 +388,35 @@ async fn main() {
                     namedrop_slide_state.step(delta);
                 }
                 18 => t.h3("why write your own presentation software?"),
+                19 => {
+                    // bouncy ball
+                }
 
                 _otherwise => {
                     // nothing to see here
                 }
             }
 
+            if let Some(balls) = bouncy_balls.get_mut(&slide_number) {
+                let mut i = balls.len();
+                draw_text(
+                    format!("{} balls", balls.len()).as_str(),
+                    100.,
+                    100.,
+                    40.,
+                    BLACK,
+                );
+                while i > 0 {
+                    i -= 1;
+                    let ball = &mut balls[i];
+                    ball.step(delta);
+                    ball.draw();
+
+                    if !ball.is_onscreen() {
+                        balls.swap_remove(i);
+                    }
+                }
+            }
             if slide_number > namedrop_slide_number {
                 draw_mspp_title();
             }
