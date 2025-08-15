@@ -77,7 +77,7 @@ impl<'a> TextHelper<'a> {
     }
 
     fn centered_text(&mut self, msg: &str, font_size: f32) {
-        let dimensions = measure_text(msg, None, font_size as _, 1.4);
+        let dimensions = measure_text(msg, Some(self.font), font_size as _, 1.0);
         self.instructions.push(TextInstruction {
             msg: msg.to_string(),
             dimensions: dimensions,
@@ -121,12 +121,12 @@ impl<'a> TextHelper<'a> {
             laid_out_instructions.push(LaidOutTextInstruction {
                 msg: tt.msg.clone(),
                 x: screen_width() / 2. - tt.dimensions.width / 2.,
-                y: current_height,
+                y: current_height + tt.dimensions.offset_y,
                 font_size: tt.font_size,
                 color: tt.color,
                 dimensions: tt.dimensions,
             });
-            current_height += tt.dimensions.height * 1.5;
+            current_height += tt.dimensions.height + tt.dimensions.offset_y;
         }
 
         for tt in laid_out_instructions {
@@ -197,6 +197,7 @@ async fn main() {
     let mut saved_ss: Option<Image> = None;
     let mut slide_number: i32 = 16;
     let mut namedrop_slide_state = NamedropSlideState::new();
+    let namedrop_slide_number = 17;
     loop {
         if is_key_pressed(KeyCode::Escape) {
             return;
@@ -233,7 +234,14 @@ async fn main() {
         } else {
             clear_background(PINK);
 
-            draw_line(40.0, 40.0, 100.0, 200.0, 15.0, BLUE);
+            draw_line(
+                40.0 + slide_number as f32 * 40.0,
+                40.0,
+                100.0,
+                200.0 + slide_number as f32 * 80.0,
+                15.0,
+                BLUE,
+            );
             let mut t = TextHelper::new(&font);
             match slide_number {
                 n if n < 0 => {
@@ -312,9 +320,15 @@ async fn main() {
 
                     namedrop_slide_state.step(delta);
                 }
+                18 => t.h3("why write your own presentation software?"),
+
                 _otherwise => {
                     // nothing to see here
                 }
+            }
+
+            if slide_number > namedrop_slide_number {
+                draw_mspp_title();
             }
             t.draw();
 
@@ -330,6 +344,33 @@ async fn main() {
         next_frame().await
     }
 }
+
+fn draw_mspp_title() {
+    let size = 30.0;
+    let color = DARKGRAY;
+    let msg = "MICROSOFT POWERPOINT PRESENTATION SOFTWARE";
+    let dimensions = measure_text(msg, None, size as _, 1.0);
+
+    draw_text(
+        msg,
+        screen_width() / 2. - dimensions.width / 2.,
+        10.0 + dimensions.height,
+        size,
+        color,
+    );
+
+    let msg = "COPYRIGHT (C) 2025 MICROSOFT";
+    let dimensions = measure_text(msg, None, size as _, 1.0);
+
+    draw_text(
+        msg,
+        screen_width() / 2. - dimensions.width / 2.,
+        screen_height() - dimensions.height,
+        size,
+        color,
+    );
+}
+
 fn draw_slide_numbers(slide_number: i32) {
     let color = match slide_number {
         n if n < 0 => RED,
