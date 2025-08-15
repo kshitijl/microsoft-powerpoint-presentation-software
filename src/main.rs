@@ -7,11 +7,8 @@ const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
 LA theme with gradient as you move across slides
-after name is shown, show a centered title at the very top "MICROSOFT POWERPOINT COPYRIGHT (C) ME"
-b to create bouncy ball on any slide and when you come back to the slide it's still bouncing around
 for each slide have a ring buffer of screenshots where every second a screenshot is taken and put in the ring buffer, then later there'll be a zoomed out slide showing all the slides
 game of life slide
-
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
@@ -241,10 +238,136 @@ impl BouncyBallState {
         return true;
     }
 }
+const LIFE_PIXEL_SIZE: usize = 16;
+
+struct GameOfLifeState {
+    boards: [Vec<bool>; 2],
+    current_idx: usize,
+    xsize: usize,
+    ysize: usize,
+    paused: bool,
+}
+
+impl GameOfLifeState {
+    fn new() -> Self {
+        let xsize = screen_width() as usize / LIFE_PIXEL_SIZE;
+        let ysize = screen_height() as usize / LIFE_PIXEL_SIZE;
+        let boards = [vec![false; xsize * ysize], vec![false; xsize * ysize]];
+        Self {
+            xsize,
+            ysize,
+            current_idx: 0,
+            boards,
+            paused: true,
+        }
+    }
+
+    fn toggle_paused(&mut self) {
+        self.paused = !self.paused;
+    }
+
+    fn set(&mut self, x: usize, y: usize) {
+        if x < self.xsize && y < self.ysize {
+            self.boards[self.current_idx][x + y * self.xsize] = true;
+        }
+    }
+
+    fn is_legal_coordinate(&self, x: isize, y: isize) -> bool {
+        if x < 0 || y < 0 || x >= self.xsize as isize || y >= self.ysize as isize {
+            return false;
+        }
+
+        return true;
+    }
+
+    fn num_neighbors(&self, x: usize, y: usize) -> usize {
+        let mut answer = 0;
+        for dx in -1..2 {
+            for dy in -1..2 {
+                let neighbor_x: isize = x as isize + dx;
+                let neighbor_y: isize = y as isize + dy;
+                if dx == 0 && dy == 0 {
+                    continue;
+                }
+                if self.is_legal_coordinate(neighbor_x, neighbor_y) {
+                    if self.boards[self.current_idx]
+                        [neighbor_x as usize + neighbor_y as usize * self.xsize]
+                    {
+                        answer += 1;
+                    }
+                }
+            }
+        }
+        return answer;
+    }
+
+    fn step(&mut self) {
+        if self.paused {
+            return;
+        }
+        let other_idx = 1 - self.current_idx;
+        for x in 0..self.xsize {
+            for y in 0..self.ysize {
+                let next;
+
+                let n = self.num_neighbors(x, y);
+
+                let cell_is_live = self.boards[self.current_idx][x + y * self.xsize];
+
+                if cell_is_live {
+                    if n < 2 {
+                        next = false;
+                    } else if n == 2 || n == 3 {
+                        next = true;
+                    } else {
+                        next = false;
+                    }
+                } else {
+                    if n == 3 {
+                        next = true;
+                    } else {
+                        next = false;
+                    }
+                }
+
+                self.boards[other_idx][x + y * self.xsize] = next;
+            }
+        }
+
+        self.current_idx = other_idx;
+    }
+    fn draw(&self) {
+        for x in 0..self.xsize {
+            for y in 0..self.ysize {
+                let color = if self.boards[self.current_idx][x + y * self.xsize] {
+                    DARKGRAY
+                } else {
+                    if self.boards[1 - self.current_idx][x + y * self.xsize] {
+                        BLUE
+                    } else {
+                        WHITE
+                    }
+                };
+
+                draw_rectangle(
+                    x as f32 * LIFE_PIXEL_SIZE as f32,
+                    y as f32 * LIFE_PIXEL_SIZE as f32,
+                    LIFE_PIXEL_SIZE as f32,
+                    LIFE_PIXEL_SIZE as f32,
+                    color,
+                );
+            }
+        }
+
+        if self.paused {
+            draw_text("LIFE IS ON PAUSE", 500., 100., 100., ORANGE);
+        }
+    }
+}
 
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
-    // set_fullscreen(true);
+    set_fullscreen(true);
     macroquad::rand::srand(100);
 
     // let font = load_ttf_font("/Users/kshitijlauria/Library/Fonts/SourceCodePro-Regular.ttf")
@@ -255,9 +378,10 @@ async fn main() {
     let namedrop_slide_number = 17;
 
     let mut saved_ss: Option<Image> = None;
-    let mut slide_number: i32 = 16;
+    let mut slide_number: i32 = 18;
     let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
+    let mut game_of_life: Option<GameOfLifeState> = None;
     loop {
         if is_key_pressed(KeyCode::Escape) {
             return;
@@ -271,7 +395,7 @@ async fn main() {
             slide_number -= 1;
         }
 
-        if is_mouse_button_down(MouseButton::Left) {
+        if is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left) {
             let (mouse_x, mouse_y) = mouse_position();
             bouncy_balls
                 .entry(slide_number)
@@ -389,7 +513,26 @@ async fn main() {
                 }
                 18 => t.h3("why write your own presentation software?"),
                 19 => {
-                    // bouncy ball
+                    if game_of_life.is_none() {
+                        game_of_life = Some(GameOfLifeState::new());
+                    }
+                    let game_of_life = game_of_life.as_mut().unwrap();
+                    game_of_life.step();
+                    game_of_life.draw();
+
+                    if is_mouse_button_down(MouseButton::Right) {
+                        let (mouse_x, mouse_y) = mouse_position();
+                        let (gol_x, gol_y) = (
+                            mouse_x as usize / LIFE_PIXEL_SIZE,
+                            mouse_y as usize / LIFE_PIXEL_SIZE,
+                        );
+
+                        game_of_life.set(gol_x, gol_y);
+                    }
+
+                    if is_key_pressed(KeyCode::Space) {
+                        game_of_life.toggle_paused();
+                    }
                 }
 
                 _otherwise => {
@@ -436,7 +579,7 @@ async fn main() {
 }
 
 fn draw_mspp_title() {
-    let size = 30.0;
+    let size = 50.0;
     let color = DARKGRAY;
     let msg = "MICROSOFT POWERPOINT PRESENTATION SOFTWARE";
     let dimensions = measure_text(msg, None, size as _, 1.0);
