@@ -1,6 +1,8 @@
 use egui_macroquad::*;
 use macroquad::prelude::*;
 
+const DEBUG_TEXT_LAYOUT: bool = false;
+
 /*
 LA theme with gradient as you move across slides
 after name is shown, show a centered title at the very top "MICROSOFT POWERPOINT COPYRIGHT (C) ME"
@@ -44,49 +46,53 @@ fn pixelize(image: &mut Image, pixel_size: i32) {
 
 struct TextInstruction {
     msg: String,
-    width: f32,
-    height: f32,
     font_size: f32,
     color: Color,
+    dimensions: TextDimensions,
 }
 
 struct LaidOutTextInstruction {
     msg: String,
     x: f32,
     y: f32,
+    dimensions: TextDimensions,
     font_size: f32,
     color: Color,
 }
 
-struct TextHelper {
+struct TextHelper<'a> {
     instructions: Vec<TextInstruction>,
-
     hsizes: Vec<f32>,
+    font: &'a Font,
 }
 
-impl TextHelper {
-    fn new() -> Self {
+impl<'a> TextHelper<'a> {
+    fn new(font: &'a Font) -> Self {
         Self {
             instructions: Vec::new(),
-            hsizes: vec![120.0, 90.0, 70.0, 60.0],
+            // hsizes: vec![120.0, 90.0, 70.0, 60.0],
+            hsizes: vec![90.0, 70.0, 50.0, 40.0],
+            font: font,
         }
     }
 
     fn centered_text(&mut self, msg: &str, font_size: f32) {
-        let text_size = measure_text(msg, None, font_size as _, 1.0);
+        let dimensions = measure_text(msg, None, font_size as _, 1.4);
         self.instructions.push(TextInstruction {
             msg: msg.to_string(),
-            width: text_size.width,
-            height: text_size.height,
+            dimensions: dimensions,
             font_size: font_size,
             color: BLACK,
         });
     }
 
     fn heading(&mut self, n: usize, msg: &str) {
-        self.centered_text(msg, self.hsizes[n - 1]);
+        self.centered_text(msg, self.hsizes[n]);
     }
 
+    fn h0(&mut self, msg: &str) {
+        self.heading(0, msg);
+    }
     fn h1(&mut self, msg: &str) {
         self.heading(1, msg);
     }
@@ -96,9 +102,9 @@ impl TextHelper {
     fn h3(&mut self, msg: &str) {
         self.heading(3, msg);
     }
-    fn h4(&mut self, msg: &str) {
-        self.heading(4, msg);
-    }
+    // fn h4(&mut self, msg: &str) {
+    //     self.heading(4, msg);
+    // }
 
     fn draw(&self) {
         let mut laid_out_instructions: Vec<LaidOutTextInstruction> = vec![];
@@ -106,7 +112,7 @@ impl TextHelper {
         let mut total_text_height = 0.0;
 
         for tt in &self.instructions {
-            total_text_height += tt.height;
+            total_text_height += tt.dimensions.height;
         }
 
         let mut current_height = screen_height() / 2. - total_text_height / 2.;
@@ -114,17 +120,68 @@ impl TextHelper {
         for tt in &self.instructions {
             laid_out_instructions.push(LaidOutTextInstruction {
                 msg: tt.msg.clone(),
-                x: screen_width() / 2. - tt.width / 2.,
+                x: screen_width() / 2. - tt.dimensions.width / 2.,
                 y: current_height,
                 font_size: tt.font_size,
                 color: tt.color,
+                dimensions: tt.dimensions,
             });
-            current_height += tt.height;
+            current_height += tt.dimensions.height * 1.5;
         }
 
         for tt in laid_out_instructions {
-            draw_text(tt.msg.as_str(), tt.x, tt.y, tt.font_size, tt.color);
+            if DEBUG_TEXT_LAYOUT {
+                draw_rectangle(
+                    tt.x,
+                    tt.y - tt.dimensions.offset_y,
+                    tt.dimensions.width,
+                    tt.dimensions.height,
+                    DARKGRAY,
+                );
+            }
+            draw_text_ex(
+                tt.msg.as_str(),
+                tt.x,
+                tt.y,
+                TextParams {
+                    font_size: tt.font_size as _,
+                    font: Some(self.font),
+                    color: tt.color,
+                    ..Default::default()
+                },
+            );
         }
+    }
+}
+
+struct NamedropSlideState {
+    total_time: f32,
+    howgreen: f32,
+}
+
+impl NamedropSlideState {
+    fn new() -> Self {
+        Self {
+            howgreen: 0.0,
+            total_time: 0.0,
+        }
+    }
+
+    fn get_color(&self) -> Color {
+        Color {
+            r: LIME.r * self.howgreen + WHITE.r * (1. - self.howgreen),
+            g: LIME.g * self.howgreen + WHITE.g * (1. - self.howgreen),
+            b: LIME.b * self.howgreen + WHITE.b * (1. - self.howgreen),
+            a: LIME.a * self.howgreen + WHITE.a * (1. - self.howgreen),
+        }
+    }
+
+    fn step(&mut self, delta: f32) {
+        self.total_time += delta * 5.0;
+        while self.total_time > 2. * std::f32::consts::PI {
+            self.total_time -= 2. * std::f32::consts::PI;
+        }
+        self.howgreen = 0.5 * (f32::sin(self.total_time) + 1.0);
     }
 }
 
@@ -132,9 +189,14 @@ impl TextHelper {
 async fn main() {
     set_fullscreen(true);
 
-    let mut saved_ss: Option<Image> = None;
-    let mut slide_number: i32 = 1;
+    // let font = load_ttf_font("/Users/kshitijlauria/Library/Fonts/SourceCodePro-Regular.ttf")
+    //     .await
+    //     .unwrap();
+    let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
 
+    let mut saved_ss: Option<Image> = None;
+    let mut slide_number: i32 = 16;
+    let mut namedrop_slide_state = NamedropSlideState::new();
     loop {
         if is_key_pressed(KeyCode::Escape) {
             return;
@@ -147,6 +209,8 @@ async fn main() {
         if is_key_pressed(KeyCode::Left) {
             slide_number -= 1;
         }
+
+        let delta = get_frame_time();
 
         if let Some(ref mut ss) = saved_ss {
             clear_background(BLUE);
@@ -170,7 +234,7 @@ async fn main() {
             clear_background(PINK);
 
             draw_line(40.0, 40.0, 100.0, 200.0, 15.0, BLUE);
-            let mut t = TextHelper::new();
+            let mut t = TextHelper::new(&font);
             match slide_number {
                 n if n < 0 => {
                     t.h3("haha lol nothing to see here");
@@ -198,6 +262,55 @@ async fn main() {
                     t.h3("* no project");
                     t.h3("* no slides");
                     t.h3("* no presentation software");
+                }
+                7 => {
+                    t.h3("but i'm a PROGRAMMER");
+                }
+                8 => {
+                    t.h3("so i'm supposed to be efficient and stuff");
+                }
+                9 => {
+                    t.h3("why not solve all THREE problems with ONE solution");
+                }
+                10 => {
+                    t.h3("three problems");
+                }
+                11 => {
+                    t.h3("* no project");
+                    t.h3("* no slides");
+                    t.h3("* no presentation software");
+                }
+                12 => {
+                    t.h2("one solution");
+                }
+
+                13 => {
+                    t.h2("three problems");
+                }
+
+                14 => {
+                    t.h3("* no project");
+                    t.h3("* no slides");
+                    t.h2("* no presentation software");
+                }
+                15 => {
+                    t.h3("* no project");
+                    t.h3("* no slides");
+                    t.h1("* no presentation software");
+                }
+                16 => {
+                    t.h3("* no project");
+                    t.h3("* no slides");
+                    t.h0("* no presentation software");
+                }
+                17 => {
+                    clear_background(namedrop_slide_state.get_color());
+                    t.h3("welcome to");
+                    t.h0("MICROSOFT POWERPOINT");
+                    t.h0("PRESENTATION SOFTWARE");
+                    t.h0("COPYRIGHT (C) 2025 MICROSOFT");
+
+                    namedrop_slide_state.step(delta);
                 }
                 _otherwise => {
                     // nothing to see here
@@ -238,14 +351,14 @@ fn draw_slide_numbers(slide_number: i32) {
         color,
     );
     draw_text(
-        format!("SLIDE {}", slide_number).as_str(),
+        format!("{} SLIDE", slide_number).as_str(),
         screen_width() - 200.0,
         50.0,
         40.0,
         color,
     );
     draw_text(
-        format!("SLIDE {}", slide_number).as_str(),
+        format!("{} SLIDE", slide_number).as_str(),
         screen_width() - 200.0,
         screen_height() - 50.0,
         40.0,
