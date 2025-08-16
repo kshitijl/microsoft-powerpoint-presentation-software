@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
+implement zooming the text on the code UI by persisting one global font size and passing it in. and making it go up and down by pre
 LA theme with gradient as you move across slides
 
 for each slide have a ring buffer of screenshots where every second a screenshot is taken and put in the ring buffer, then later there'll be a zoomed out slide showing all the slides
@@ -479,10 +480,18 @@ async fn main() {
     let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     let mut game_of_life: Option<GameOfLifeState> = None;
+    let mut num_source_code_windows: HashMap<i32, i32> = HashMap::new();
     let mut balls_enabled = true;
+    let mut source_code_font_size = 12.0;
     sounds.play_music(Sound1::Horror);
 
     loop {
+        set_camera(&Camera2D {
+            zoom: vec2(2.0 / screen_width(), 2.0 / screen_height()),
+
+            offset: vec2(-1.0, 1.0),
+            ..Default::default()
+        });
         if is_key_pressed(KeyCode::Escape) {
             return;
         }
@@ -496,6 +505,15 @@ async fn main() {
         }
         if is_key_pressed(KeyCode::A) {
             balls_enabled = !balls_enabled;
+        }
+        if is_key_pressed(KeyCode::C) {
+            *num_source_code_windows.entry(slide_number).or_insert(0) += 1;
+        }
+        if is_key_pressed(KeyCode::Equal) {
+            source_code_font_size += 4.;
+        }
+        if is_key_pressed(KeyCode::Minus) {
+            source_code_font_size -= 4.;
         }
 
         if balls_enabled && (is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left)) {
@@ -658,11 +676,15 @@ async fn main() {
                 }
                 23 => {
                     t.h1("how it works");
-                    draw_source_code_ui();
+                    draw_source_code_ui(slide_number, 1, source_code_font_size);
                 }
                 _otherwise => {
                     // nothing to see here
                 }
+            }
+
+            if let Some(count) = num_source_code_windows.get(&slide_number) {
+                draw_source_code_ui(slide_number, *count, source_code_font_size);
             }
 
             if let Some(balls) = bouncy_balls.get_mut(&slide_number) {
@@ -768,19 +790,26 @@ fn draw_slide_numbers(slide_number: i32) {
     );
 }
 
+// lol hi everyone watching this on thursday august 21, 2025 HI!
 const TOP_SECRET_POWERPOINT_SOURCE_CODE: &str = include_str!("main.rs");
-fn draw_source_code_ui() {
-    egui_macroquad::ui(|egui_ctx| {
-        egui::Window::new("POWERPOINT SOURCE CODE (top secret)")
-            .vscroll(true)
-            .show(egui_ctx, |ui| {
-                egui_extras::syntax_highlighting::code_view_ui(
-                    ui,
-                    &egui_extras::syntax_highlighting::CodeTheme::default(),
-                    TOP_SECRET_POWERPOINT_SOURCE_CODE,
-                    "rs",
-                );
-            });
+fn draw_source_code_ui(slide_number: i32, num_source_code_windows: i32, font_size: f32) {
+    egui_macroquad::ui(|ctx| {
+        ctx.style_mut(|style| style.spacing.scroll = egui::style::ScrollStyle::solid());
+        catppuccin_egui::set_theme(&ctx, catppuccin_egui::FRAPPE);
+        for i in 0..num_source_code_windows {
+            egui::Window::new("POWERPOINT SOURCE CODE (top secret)")
+                .id(egui::Id::new(slide_number * 1000 + i))
+                .default_pos(egui::pos2((i % 10) as f32 * 100.0, i as f32 * 30.0))
+                .vscroll(true)
+                .show(ctx, |ui| {
+                    egui_extras::syntax_highlighting::code_view_ui(
+                        ui,
+                        &egui_extras::syntax_highlighting::CodeTheme::dark(font_size),
+                        TOP_SECRET_POWERPOINT_SOURCE_CODE,
+                        "rs",
+                    );
+                });
+        }
     });
 
     egui_macroquad::draw();
