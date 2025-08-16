@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
-implement zooming the text on the code UI by persisting one global font size and passing it in. and making it go up and down by pre
+initialize life randomly
 LA theme with gradient as you move across slides
 
 for each slide have a ring buffer of screenshots where every second a screenshot is taken and put in the ring buffer, then later there'll be a zoomed out slide showing all the slides
@@ -18,8 +18,6 @@ supported platforms
 blur mouse
 
 lawyer platformer, and if he catches
-
-embed the code inside
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
@@ -263,13 +261,22 @@ impl GameOfLifeState {
     fn new() -> Self {
         let xsize = screen_width() as usize / LIFE_PIXEL_SIZE;
         let ysize = screen_height() as usize / LIFE_PIXEL_SIZE;
-        let boards = [vec![false; xsize * ysize], vec![false; xsize * ysize]];
+        let mut boards = [vec![false; xsize * ysize], vec![false; xsize * ysize]];
+        let current_idx = 0;
+        for x in 0..xsize {
+            for y in 0..ysize {
+                if macroquad::rand::rand() % 5 == 0 {
+                    boards[current_idx][x + y * xsize] = true;
+                }
+            }
+        }
+
         Self {
             xsize,
             ysize,
-            current_idx: 0,
+            current_idx,
             boards,
-            paused: true,
+            paused: false,
         }
     }
 
@@ -464,6 +471,7 @@ impl SoundManager {
 
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
+    let initial_slide_number = 15;
     set_fullscreen(true);
     macroquad::rand::srand(100);
 
@@ -476,7 +484,7 @@ async fn main() {
     let namedrop_slide_number = 17;
 
     let mut saved_ss: Option<Image> = None;
-    let mut slide_number: i32 = 22;
+    let mut slide_number: i32 = initial_slide_number;
     let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     let mut game_of_life: Option<GameOfLifeState> = None;
@@ -513,7 +521,7 @@ async fn main() {
             source_code_font_size += 4.;
         }
         if is_key_pressed(KeyCode::Minus) {
-            source_code_font_size -= 4.;
+            source_code_font_size = f32::max(1.0, source_code_font_size - 4.);
         }
 
         if balls_enabled && (is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left)) {
@@ -650,22 +658,22 @@ async fn main() {
                     game_of_life.step();
                     game_of_life.draw();
 
-                    if is_mouse_button_down(MouseButton::Right) {
-                        let (mouse_x, mouse_y) = mouse_position();
-                        let (gol_x, gol_y) = (
-                            mouse_x as usize / LIFE_PIXEL_SIZE,
-                            mouse_y as usize / LIFE_PIXEL_SIZE,
-                        );
+                    // if is_mouse_button_down(MouseButton::Right) {
+                    let (mouse_x, mouse_y) = mouse_position();
+                    let (gol_x, gol_y) = (
+                        mouse_x as usize / LIFE_PIXEL_SIZE,
+                        mouse_y as usize / LIFE_PIXEL_SIZE,
+                    );
 
-                        game_of_life.set(gol_x, gol_y);
-                    }
+                    game_of_life.set(gol_x, gol_y);
+                    // }
 
                     if is_key_pressed(KeyCode::Space) {
                         game_of_life.toggle_paused();
                     }
                 }
                 20 => {
-                    t.h4("??? shorter name ???");
+                    t.h4("??? i feel like we need a short name ???");
                 }
                 21 => {
                     t.h2("how about \"COPYRIGHT?\" idk");
@@ -676,7 +684,6 @@ async fn main() {
                 }
                 23 => {
                     t.h1("how it works");
-                    draw_source_code_ui(slide_number, 1, source_code_font_size);
                 }
                 _otherwise => {
                     // nothing to see here
