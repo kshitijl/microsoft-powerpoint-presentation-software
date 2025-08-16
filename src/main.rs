@@ -8,9 +8,6 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
-initialize life randomly
-LA theme with gradient as you move across slides
-
 for each slide have a ring buffer of screenshots where every second a screenshot is taken and put in the ring buffer, then later there'll be a zoomed out slide showing all the slides
 
 supported platforms
@@ -193,11 +190,27 @@ impl NamedropSlideState {
     }
 }
 
-static ALL_COLORS: LazyLock<Vec<Color>> = LazyLock::new(|| {
+fn ch(color: u32) -> Color {
+    let r = ((color >> 16) & 0xff) as u8;
+    let g = ((color >> 8) & 0xff) as u8;
+    let b = (color & 0xff) as u8;
+    color_u8!(r, g, b, 255)
+}
+static LA_THEME_COLORS: LazyLock<Vec<Color>> = LazyLock::new(|| {
     vec![
-        DARKGRAY, ORANGE, PINK, RED, LIME, SKYBLUE, BLUE, VIOLET, DARKPURPLE, WHITE, BLACK,
+        ch(0xea369e),
+        ch(0xea3e7a),
+        ch(0xfdf952),
+        ch(0xec6734),
+        ch(0xeb5943),
+        ch(0xeb4d59),
+        ch(0x68ded3),
+        ch(0x60cee6),
+        ch(0x58bff9),
+        ch(0x5fc697),
     ]
 });
+
 struct BouncyBallState {
     x: f32,
     y: f32,
@@ -224,8 +237,8 @@ impl BouncyBallState {
         let xvel = 100.0 + screen_width() * (frand() - 0.5);
         let yvel = 50.0 + 130.0 * (frand() - 0.5);
         let radius = 15.0 + 30.0 * frand();
-        let color_idx = macroquad::rand::rand() as usize % ALL_COLORS.len();
-        let color = ALL_COLORS[color_idx];
+        let color_idx = macroquad::rand::rand() as usize % LA_THEME_COLORS.len();
+        let color = LA_THEME_COLORS[color_idx];
         Self {
             x,
             y,
