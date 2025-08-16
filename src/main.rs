@@ -1,3 +1,4 @@
+use egui_extras;
 use egui_macroquad::*;
 use macroquad::audio::*;
 use macroquad::prelude::*;
@@ -16,6 +17,8 @@ supported platforms
 blur mouse
 
 lawyer platformer, and if he catches
+
+embed the code inside
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
@@ -472,11 +475,11 @@ async fn main() {
     let namedrop_slide_number = 17;
 
     let mut saved_ss: Option<Image> = None;
-    let mut slide_number: i32 = 1;
+    let mut slide_number: i32 = 22;
     let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     let mut game_of_life: Option<GameOfLifeState> = None;
-
+    let mut balls_enabled = true;
     sounds.play_music(Sound1::Horror);
 
     loop {
@@ -491,8 +494,11 @@ async fn main() {
         if is_key_pressed(KeyCode::Left) {
             slide_number -= 1;
         }
+        if is_key_pressed(KeyCode::A) {
+            balls_enabled = !balls_enabled;
+        }
 
-        if is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left) {
+        if balls_enabled && (is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left)) {
             let (mouse_x, mouse_y) = mouse_position();
             sounds.play_effect(Sound1::Laser);
             bouncy_balls
@@ -640,8 +646,20 @@ async fn main() {
                         game_of_life.toggle_paused();
                     }
                 }
-                20 => t.h4("??? shorter name ???"),
+                20 => {
+                    t.h4("??? shorter name ???");
+                }
+                21 => {
+                    t.h2("how about \"COPYRIGHT?\" idk");
+                }
 
+                22 => {
+                    t.h1("wait no its POWERPOINT");
+                }
+                23 => {
+                    t.h1("how it works");
+                    draw_source_code_ui();
+                }
                 _otherwise => {
                     // nothing to see here
                 }
@@ -749,12 +767,21 @@ fn draw_slide_numbers(slide_number: i32) {
         color,
     );
 }
-// fn egui_stuff() {
-//     egui_macroquad::ui(|egui_ctx| {
-//         egui::Window::new("egui boop").show(egui_ctx, |ui| {
-//             ui.label("Test");
-//         });
-//     });
 
-//     egui_macroquad::draw();
-// }
+const TOP_SECRET_POWERPOINT_SOURCE_CODE: &str = include_str!("main.rs");
+fn draw_source_code_ui() {
+    egui_macroquad::ui(|egui_ctx| {
+        egui::Window::new("POWERPOINT SOURCE CODE (top secret)")
+            .vscroll(true)
+            .show(egui_ctx, |ui| {
+                egui_extras::syntax_highlighting::code_view_ui(
+                    ui,
+                    &egui_extras::syntax_highlighting::CodeTheme::default(),
+                    TOP_SECRET_POWERPOINT_SOURCE_CODE,
+                    "rs",
+                );
+            });
+    });
+
+    egui_macroquad::draw();
+}
