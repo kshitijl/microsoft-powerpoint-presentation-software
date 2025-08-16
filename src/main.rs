@@ -10,6 +10,12 @@ const DEBUG_TEXT_LAYOUT: bool = false;
 LA theme with gradient as you move across slides
 
 for each slide have a ring buffer of screenshots where every second a screenshot is taken and put in the ring buffer, then later there'll be a zoomed out slide showing all the slides
+
+supported platforms
+
+blur mouse
+
+lawyer platformer, and if he catches
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
@@ -71,7 +77,7 @@ impl<'a> TextHelper<'a> {
         Self {
             instructions: Vec::new(),
             // hsizes: vec![120.0, 90.0, 70.0, 60.0],
-            hsizes: vec![90.0, 70.0, 50.0, 40.0],
+            hsizes: vec![90.0, 70.0, 50.0, 40.0, 30.0],
             font: font,
         }
     }
@@ -366,6 +372,92 @@ impl GameOfLifeState {
     }
 }
 
+#[derive(Hash, PartialEq, Eq, Copy, Clone)]
+enum Sound1 {
+    Laser,
+    Bye,
+    Horror,
+    SickTheme,
+    CoolTheme,
+}
+
+static ALL_SOUNDS: &[Sound1] = &[
+    Sound1::Laser,
+    Sound1::Bye,
+    Sound1::Horror,
+    Sound1::SickTheme,
+    Sound1::CoolTheme,
+];
+
+impl Sound1 {
+    fn filename(&self) -> &str {
+        match self {
+            Sound1::Laser => "./laser.wav",
+            Sound1::Bye => "./goodbye.wav",
+            Sound1::Horror => "./horror.wav",
+            Sound1::SickTheme => "./sick-theme.wav",
+            Sound1::CoolTheme => "./cool-theme.wav",
+        }
+    }
+}
+
+struct SoundManager {
+    sounds: HashMap<Sound1, Sound>,
+    current_music: Option<Sound1>,
+    previous_music: Option<Sound1>,
+}
+
+impl SoundManager {
+    async fn new() -> Self {
+        let mut sounds: HashMap<Sound1, Sound> = HashMap::new();
+        for file in ALL_SOUNDS {
+            sounds.insert(*file, load_sound(file.filename()).await.unwrap());
+        }
+        Self {
+            sounds,
+            current_music: None,
+            previous_music: None,
+        }
+    }
+
+    fn play_effect(&self, sound: Sound1) {
+        let sound = &self.sounds[&sound];
+        play_sound(
+            &sound,
+            PlaySoundParams {
+                looped: false,
+                volume: 0.05,
+            },
+        );
+    }
+
+    fn play_music(&mut self, music: Sound1) {
+        if self.current_music == Some(music) {
+            return;
+        }
+        if let Some(other_sound) = self.current_music {
+            self.previous_music = Some(other_sound);
+            stop_sound(&self.sounds[&other_sound]);
+        }
+
+        let sound = &self.sounds[&music];
+        play_sound(
+            &sound,
+            PlaySoundParams {
+                looped: true,
+                volume: 1.,
+            },
+        );
+        self.current_music = Some(music);
+    }
+
+    fn play_previous_music(&mut self) {
+        if let Some(previous_music) = self.previous_music {
+            self.play_music(previous_music);
+        }
+    }
+}
+
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
     set_fullscreen(true);
@@ -375,27 +467,18 @@ async fn main() {
     //     .await
     //     .unwrap();
     let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
-    let sound_laser = load_sound("./laser.wav").await.unwrap();
-    let sound_bye = load_sound("./goodbye.wav").await.unwrap();
-    let music_horror = load_sound("./horror.wav").await.unwrap();
-    let sick_theme = load_sound("./sick-theme.wav").await.unwrap();
+    let mut sounds: SoundManager = SoundManager::new().await;
 
     let namedrop_slide_number = 17;
 
     let mut saved_ss: Option<Image> = None;
-    let mut slide_number: i32 = 14;
+    let mut slide_number: i32 = 1;
     let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     let mut game_of_life: Option<GameOfLifeState> = None;
 
-    play_sound(
-        &music_horror,
-        PlaySoundParams {
-            looped: true,
-            volume: 1.,
-        },
-    );
-    let mut horror_playing = true;
+    sounds.play_music(Sound1::Horror);
+
     loop {
         if is_key_pressed(KeyCode::Escape) {
             return;
@@ -411,7 +494,7 @@ async fn main() {
 
         if is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left) {
             let (mouse_x, mouse_y) = mouse_position();
-            play_sound_once(&sound_laser);
+            sounds.play_effect(Sound1::Laser);
             bouncy_balls
                 .entry(slide_number)
                 .or_default()
@@ -525,18 +608,7 @@ async fn main() {
                     t.h0("* no presentation software");
                 }
                 17 => {
-                    if horror_playing {
-                        stop_sound(&music_horror);
-
-                        play_sound(
-                            &sick_theme,
-                            PlaySoundParams {
-                                looped: true,
-                                volume: 1.,
-                            },
-                        );
-                        horror_playing = false;
-                    }
+                    sounds.play_music(Sound1::SickTheme);
                     clear_background(namedrop_slide_state.get_color());
                     t.h3("welcome to");
                     t.h0("MICROSOFT POWERPOINT");
@@ -592,7 +664,7 @@ async fn main() {
 
                     if !ball.is_onscreen() {
                         balls.swap_remove(i);
-                        play_sound_once(&sound_bye);
+                        sounds.play_effect(Sound1::Bye);
                     }
                 }
             }
@@ -606,8 +678,10 @@ async fn main() {
         if is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
                 saved_ss = Some(get_screen_data());
+                sounds.play_music(Sound1::CoolTheme);
             } else {
                 saved_ss = None;
+                sounds.play_previous_music();
             }
         }
         next_frame().await
