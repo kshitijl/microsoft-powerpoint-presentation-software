@@ -9,16 +9,7 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
-on the slide with copyright, i draw over MICROSOFT and write MR SOFT
- - have some kind of per slide overlay drawing state. could just be pixels 32x32 size. that's to draw over the microsoft name
- - draw this overlay stuff at the very end of the loop, just before taking screenshots
- - go into "text input mode". in text input mode, all keystrokes go to the overlay buffer which queues them up and stores them
-
 supported platforms
-
-blur mouse
-
-lawyer platformer, and if he catches
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
@@ -414,6 +405,8 @@ enum Sound1 {
     HoustonProblem,
     Laser,
     SickTheme,
+    ThatsMyFavorite,
+    WhatsYourFavoriteAminal,
 }
 
 static ALL_SOUNDS: &[Sound1] = &[
@@ -425,6 +418,8 @@ static ALL_SOUNDS: &[Sound1] = &[
     Sound1::HoustonProblem,
     Sound1::Laser,
     Sound1::SickTheme,
+    Sound1::ThatsMyFavorite,
+    Sound1::WhatsYourFavoriteAminal,
 ];
 
 impl Sound1 {
@@ -438,6 +433,8 @@ impl Sound1 {
             Sound1::HoustonProblem => "./houston-problem.wav",
             Sound1::Laser => "./laser.wav",
             Sound1::SickTheme => "./sick-theme.wav",
+            Sound1::ThatsMyFavorite => "./thats-my-favorite.wav",
+            Sound1::WhatsYourFavoriteAminal => "./whats-your-favorite-aminal.wav",
         }
     }
 }
@@ -659,7 +656,12 @@ impl EguiState {
             .or_insert(0) += 1;
     }
 
-    fn draw(&mut self, slide_number: i32, bg_color: &mut HashMap<i32, Color>) {
+    fn draw(
+        &mut self,
+        slide_number: i32,
+        bg_color: &mut HashMap<i32, Color>,
+        sounds: &SoundManager,
+    ) {
         let color_names = [
             ("PINK", PINK),
             ("RED", RED),
@@ -685,6 +687,7 @@ impl EguiState {
                             for (name, color) in color_names {
                                 if ui.button(name).clicked() {
                                     bg_color.insert(slide_number, color);
+                                    sounds.play_effect_ex(Sound1::ThatsMyFavorite, 1.0);
                                 }
                             }
                         });
@@ -995,7 +998,7 @@ async fn main() {
                     .push(BouncyBallState::random(mouse_x, mouse_y));
             }
         } else {
-            if is_key_pressed(KeyCode::Escape) {
+            if is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Enter) {
                 overlay.currently_editing = None;
             } else {
                 while let Some(ch) = get_char_pressed() {
@@ -1206,7 +1209,7 @@ async fn main() {
                 27 => {
                     t.h1("what is your favorite color");
                     if slide_changed {
-                        sounds.play_effect_ex(Sound1::Alert, 1.0);
+                        sounds.play_effect_ex(Sound1::WhatsYourFavoriteAminal, 1.0);
                         egui_stuff.show_bg_color_selector = true;
                     }
                 }
@@ -1230,7 +1233,7 @@ async fn main() {
                 }
             }
 
-            egui_stuff.draw(slide_number, &mut bg_color);
+            egui_stuff.draw(slide_number, &mut bg_color, &sounds);
 
             if let Some(balls) = bouncy_balls.get_mut(&slide_number) {
                 let mut i = balls.len();
