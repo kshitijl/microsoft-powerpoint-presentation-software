@@ -940,7 +940,7 @@ void main() {
 }
 "#;
 
-const VERTEX_SHADER: &str = r#"#version 100
+const NOOP_VERTEX_SHADER: &str = r#"#version 100
 attribute vec3 position;
 attribute vec2 texcoord;
 attribute vec4 color0;
@@ -958,6 +958,23 @@ void main() {
 }
 "#;
 
+const GRAYSCALE_FRAGMENT_SHADER: &str = r#"#version 100
+precision lowp float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+
+void main() {
+  vec4 texColor = texture2D(Texture, uv);
+
+  // grayscale with standard luminance weights
+  float gray = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
+  gl_FragColor = vec4(gray, gray, gray, texColor.a);
+}
+"#;
+
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
     let initial_slide_number = 25;
@@ -972,7 +989,7 @@ async fn main() {
 
     let material = load_material(
         ShaderSource::Glsl {
-            vertex: VERTEX_SHADER,
+            vertex: NOOP_VERTEX_SHADER,
             fragment: FRAGMENT_SHADER,
         },
         MaterialParams {
@@ -987,6 +1004,15 @@ async fn main() {
             },
             ..Default::default()
         },
+    )
+    .unwrap();
+
+    let grayscale_material = load_material(
+        ShaderSource::Glsl {
+            vertex: NOOP_VERTEX_SHADER,
+            fragment: GRAYSCALE_FRAGMENT_SHADER,
+        },
+        MaterialParams::default(),
     )
     .unwrap();
 
@@ -1009,6 +1035,9 @@ async fn main() {
     let mut bg_color: HashMap<i32, Color> = HashMap::new();
     let mut balls_enabled = true;
     let mut overlay = OverlayState::new();
+    let mut grayscale = false;
+
+    let mut render_target = render_target(screen_width() as u32, screen_height() as u32);
 
     sounds.play_music(Sound1::Horror);
 
@@ -1016,6 +1045,9 @@ async fn main() {
     bg_color.insert(26, WHITE);
 
     loop {
+        // push_camera_state();
+        // set_default_camera();
+
         let mut slide_changed = false;
 
         if !overlay.is_currently_editing() {
@@ -1038,6 +1070,9 @@ async fn main() {
             if is_key_pressed(KeyCode::C) {
                 sounds.play_effect_ex(Sound1::DunDunDun, 1.0);
                 egui_stuff.add_new_code_window(slide_number);
+            }
+            if is_key_pressed(KeyCode::G) {
+                grayscale = !grayscale;
             }
             if is_key_pressed(KeyCode::I) {
                 sounds.play_effect_ex(Sound1::Alert, 1.0);
@@ -1089,11 +1124,24 @@ async fn main() {
                 },
             );
         } else {
+            set_camera(&Camera2D {
+                zoom: vec2(2.0 / screen_width(), 2.0 / screen_height()),
+                target: vec2(0.0, 0.0),
+                offset: vec2(-1.0, -1.0),
+                render_target: Some(render_target.clone()),
+                ..Default::default()
+            });
             let color = bg_color
                 .entry(slide_number)
                 .or_insert_with(|| random_la_theme_color());
             clear_background(*color);
 
+            egui_macroquad::ui(|egui_ctx| {
+                egui::Window::new("Debug").show(egui_ctx, |ui| {
+                    ui.label("Hello World!");
+                });
+            });
+            egui_macroquad::draw(); // This draws
             draw_line(
                 40.0 + slide_number as f32 * 40.0,
                 40.0,
@@ -1294,8 +1342,6 @@ async fn main() {
                 }
             }
 
-            egui_stuff.draw(slide_number, &mut bg_color, &sounds);
-
             if let Some(balls) = bouncy_balls.get_mut(&slide_number) {
                 let mut i = balls.len();
                 draw_text(
@@ -1331,6 +1377,27 @@ async fn main() {
             draw_rectangle(200., 50., 100., 100., RED); // Color will be overridden by shader
 
             draw_text("EJEJE", 200.0, 200.0, 145.0, PINK);
+            gl_use_default_material();
+
+            // pop_camera_state();
+
+            set_default_camera();
+            // clear_background(BLACK);
+
+            if grayscale {
+                gl_use_material(&grayscale_material);
+            }
+            draw_texture_ex(
+                &render_target.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(screen_width(), screen_height())),
+                    ..Default::default()
+                },
+            );
+            //egui_stuff.draw(slide_number, &mut bg_color, &sounds);
             gl_use_default_material();
         }
         if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
