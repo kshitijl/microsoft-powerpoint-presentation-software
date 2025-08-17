@@ -841,7 +841,7 @@ impl OverlayState {
         });
     }
 
-    fn user_typed(&mut self, ch: char) {
+    fn get_currently_editing(&mut self) -> Option<&mut EditableTextBox> {
         if self.is_currently_editing() {
             let editing = self.currently_editing.unwrap();
             let text_box = &mut self
@@ -850,6 +850,14 @@ impl OverlayState {
                 .unwrap()
                 .text_boxes[editing.box_number];
 
+            return Some(text_box);
+        }
+
+        return None;
+    }
+
+    fn user_typed(&mut self, ch: char) {
+        if let Some(text_box) = self.get_currently_editing() {
             if ch == '\x08' || ch == '\x7f' {
                 text_box.b.text.pop();
             } else {
