@@ -10,6 +10,10 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
+if there's an active fullscreen postprocessing shader, then put egui on top of everything else. otherwise put it behind in the usual place, so bouncy balls etc go over it.
+
+OR take a look at how get_screen_data() works. and do full-screen shader postprocessing effects using get_screen_data(): draw everything as usual. then call get_screen_data(). convert it to a texture then set a camera and render target, set a postprocessing material, render the screen data texture to screen, then set it back to default material and default camera. THEN take another get_screen_data for the screenshots manager lol.
+
 supported platforms
 */
 
