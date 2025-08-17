@@ -2,7 +2,7 @@ use egui_extras;
 use egui_macroquad::*;
 use macroquad::audio::*;
 use macroquad::prelude::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 const DEBUG_TEXT_LAYOUT: bool = false;
@@ -403,6 +403,7 @@ enum Sound1 {
     Horror,
     SickTheme,
     CoolTheme,
+    HoustonProblem,
 }
 
 static ALL_SOUNDS: &[Sound1] = &[
@@ -411,6 +412,7 @@ static ALL_SOUNDS: &[Sound1] = &[
     Sound1::Horror,
     Sound1::SickTheme,
     Sound1::CoolTheme,
+    Sound1::HoustonProblem,
 ];
 
 impl Sound1 {
@@ -421,6 +423,7 @@ impl Sound1 {
             Sound1::Horror => "./horror.wav",
             Sound1::SickTheme => "./sick-theme.wav",
             Sound1::CoolTheme => "./cool-theme.wav",
+            Sound1::HoustonProblem => "./houston-problem.wav",
         }
     }
 }
@@ -444,15 +447,19 @@ impl SoundManager {
         }
     }
 
-    fn play_effect(&self, sound: Sound1) {
+    fn play_effect_ex(&self, sound: Sound1, volume: f32) {
         let sound = &self.sounds[&sound];
         play_sound(
             &sound,
             PlaySoundParams {
                 looped: false,
-                volume: 0.05,
+                volume,
             },
         );
+    }
+
+    fn play_effect(&self, sound: Sound1) {
+        self.play_effect_ex(sound, 0.05);
     }
 
     fn play_music(&mut self, music: Sound1) {
@@ -481,10 +488,141 @@ impl SoundManager {
         }
     }
 }
+const MAX_SHOTS_PER_SLIDE: usize = 10;
+const TAKE_SHOT_EVERY_N_SECS: f64 = 1.0;
+const SHOW_NEXT_SHOT_EVERY_N_SECS: f64 = 0.3;
+
+struct SlideScreenshotState {
+    textures: Vec<Texture2D>,
+    currently_showing: usize,
+    last_moved_forward_at: f64,
+    place_next_shot_at_idx: usize,
+    time_of_last_shot: f64,
+}
+
+impl SlideScreenshotState {
+    fn new() -> Self {
+        Self {
+            textures: Vec::new(),
+            currently_showing: 0,
+            place_next_shot_at_idx: 0,
+            last_moved_forward_at: 0.0,
+            time_of_last_shot: 0.0,
+        }
+    }
+
+    fn add_shot(&mut self, tex: Texture2D, current_time: f64) {
+        assert!(self.textures.len() <= MAX_SHOTS_PER_SLIDE);
+        if self.place_next_shot_at_idx >= self.textures.len() {
+            self.textures.push(tex);
+        } else {
+            self.textures[self.place_next_shot_at_idx] = tex;
+        }
+        self.place_next_shot_at_idx = (self.place_next_shot_at_idx + 1) % MAX_SHOTS_PER_SLIDE;
+        self.time_of_last_shot = current_time;
+    }
+
+    fn should_take_shot(&self, current_time: f64) -> bool {
+        return current_time > self.time_of_last_shot + TAKE_SHOT_EVERY_N_SECS;
+    }
+
+    fn maybe_show_next_shot(&mut self, current_time: f64) {
+        if current_time > self.last_moved_forward_at + SHOW_NEXT_SHOT_EVERY_N_SECS {
+            self.last_moved_forward_at = current_time;
+            self.currently_showing = (self.currently_showing + 1) % self.textures.len();
+        }
+    }
+}
+
+struct ScreenshotManager {
+    shots_by_slide: BTreeMap<i32, SlideScreenshotState>,
+    scale_shots_by: f32,
+    x_offset: f32,
+    y_offset: f32,
+}
+
+impl ScreenshotManager {
+    fn new() -> Self {
+        Self {
+            shots_by_slide: BTreeMap::new(),
+            scale_shots_by: 6.0,
+            x_offset: 0.0,
+            y_offset: 0.0,
+        }
+    }
+
+    fn take(&mut self, slide_number: i32, current_time: f64) {
+        let shot_state = self
+            .shots_by_slide
+            .entry(slide_number)
+            .or_insert_with(|| SlideScreenshotState::new());
+
+        if shot_state.should_take_shot(current_time) {
+            debug!("adding shot for {}", slide_number);
+            let shot = get_screen_data();
+            let texture = Texture2D::from_image(&shot);
+            shot_state.add_shot(texture, current_time);
+        }
+    }
+
+    fn draw(&mut self, current_time: f64) {
+        let num_columns = 5;
+        let shot_width = screen_width() / self.scale_shots_by;
+        let shot_height = screen_height() / self.scale_shots_by;
+
+        let initial_x = 10.0 - self.x_offset;
+        let initial_y = 10.0 - self.y_offset;
+
+        let mut current_x = initial_x;
+        let mut current_y = initial_y;
+        let padding_x = 20.0;
+        let padding_y = 20.0;
+        let number_font_size = 30.0;
+
+        let mut column = 1;
+        let text_dimensions = measure_text("20", None, number_font_size as _, 1.0);
+
+        for (slide_number, slide_state) in self.shots_by_slide.iter_mut() {
+            if slide_state.textures.is_empty() {
+                continue;
+            }
+
+            draw_texture_ex(
+                &slide_state.textures[slide_state.currently_showing],
+                current_x,
+                current_y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(shot_width, shot_height)),
+                    flip_y: true,
+                    ..Default::default()
+                },
+            );
+            draw_text(
+                format!("{}", slide_number).as_str(),
+                current_x,
+                current_y + shot_height - text_dimensions.height / 2.,
+                30.0,
+                BLACK,
+            );
+
+            slide_state.maybe_show_next_shot(current_time);
+
+            current_x += shot_width + padding_x;
+            if column >= num_columns {
+                current_x = initial_x;
+                current_y += shot_height + padding_y;
+                column = 1;
+            } else {
+                column += 1;
+            }
+        }
+    }
+}
 
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
-    let initial_slide_number = 15;
+    let initial_slide_number = 17;
     set_fullscreen(true);
     macroquad::rand::srand(100);
 
@@ -502,6 +640,8 @@ async fn main() {
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     let mut game_of_life: Option<GameOfLifeState> = None;
     let mut num_source_code_windows: HashMap<i32, i32> = HashMap::new();
+    let mut screenshots = ScreenshotManager::new();
+    let mut bg_color: HashMap<i32, Color> = HashMap::new();
     let mut balls_enabled = true;
     let mut source_code_font_size = 12.0;
     sounds.play_music(Sound1::Horror);
@@ -528,13 +668,8 @@ async fn main() {
             balls_enabled = !balls_enabled;
         }
         if is_key_pressed(KeyCode::C) {
+            sounds.play_effect_ex(Sound1::HoustonProblem, 1.0);
             *num_source_code_windows.entry(slide_number).or_insert(0) += 1;
-        }
-        if is_key_pressed(KeyCode::Equal) {
-            source_code_font_size += 4.;
-        }
-        if is_key_pressed(KeyCode::Minus) {
-            source_code_font_size = f32::max(1.0, source_code_font_size - 4.);
         }
 
         if balls_enabled && (is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left)) {
@@ -546,6 +681,7 @@ async fn main() {
                 .push(BouncyBallState::random(mouse_x, mouse_y));
         }
         let delta = get_frame_time();
+        let current_time = get_time();
 
         if let Some(ref mut ss) = saved_ss {
             clear_background(BLUE);
@@ -566,14 +702,10 @@ async fn main() {
                 },
             );
         } else {
-            match slide_number {
-                n if n < namedrop_slide_number => {
-                    clear_background(PINK);
-                }
-                _otherwise => {
-                    clear_background(ORANGE);
-                }
-            }
+            let color = bg_color.entry(slide_number).or_insert_with(|| {
+                LA_THEME_COLORS[macroquad::rand::rand() as usize % LA_THEME_COLORS.len()]
+            });
+            clear_background(*color);
 
             draw_line(
                 40.0 + slide_number as f32 * 40.0,
@@ -698,12 +830,55 @@ async fn main() {
                 23 => {
                     t.h1("how it works");
                 }
+                24 => {
+                    t.h2("powerpoint source code is very");
+                    t.h2("important for me");
+                }
+                25 => {
+                    t.h3("hmm ok that was a lot of slides");
+                }
+                26 => {
+                    if is_key_down(KeyCode::Up) {
+                        screenshots.y_offset -= 7.0;
+                    }
+                    if is_key_down(KeyCode::Down) {
+                        screenshots.y_offset += 7.0;
+                    }
+
+                    let scale = 1.5;
+                    if is_key_pressed(KeyCode::Equal) {
+                        screenshots.scale_shots_by /= scale;
+                        screenshots.x_offset *= scale;
+                        screenshots.y_offset *= scale;
+                    }
+                    if is_key_pressed(KeyCode::Minus) {
+                        screenshots.scale_shots_by *= scale;
+                        screenshots.x_offset /= scale;
+                        screenshots.y_offset /= scale;
+                    }
+
+                    clear_background(WHITE);
+
+                    draw_text("RECAP TIME", 400.0, 400.0, 100.0, ORANGE);
+                    screenshots.draw(current_time);
+                    let (mouse_wheel_x, mouse_wheel_y) = mouse_wheel();
+
+                    screenshots.x_offset += mouse_wheel_x;
+                    screenshots.y_offset += mouse_wheel_y;
+                }
                 _otherwise => {
                     // nothing to see here
                 }
             }
 
             if let Some(count) = num_source_code_windows.get(&slide_number) {
+                if is_key_pressed(KeyCode::Equal) {
+                    source_code_font_size += 4.;
+                }
+                if is_key_pressed(KeyCode::Minus) {
+                    source_code_font_size = f32::max(1.0, source_code_font_size - 4.);
+                }
+
                 draw_source_code_ui(slide_number, *count, source_code_font_size);
             }
 
@@ -744,6 +919,8 @@ async fn main() {
                 sounds.play_previous_music();
             }
         }
+
+        screenshots.take(slide_number, current_time);
         next_frame().await
     }
 }
@@ -815,6 +992,11 @@ const TOP_SECRET_POWERPOINT_SOURCE_CODE: &str = include_str!("main.rs");
 fn draw_source_code_ui(slide_number: i32, num_source_code_windows: i32, font_size: f32) {
     egui_macroquad::ui(|ctx| {
         ctx.style_mut(|style| style.spacing.scroll = egui::style::ScrollStyle::solid());
+
+        let zoom_delta = ctx.input(|i| i.zoom_delta());
+        if zoom_delta != 1.0 {
+            println!("xoom {}", zoom_delta);
+        }
         catppuccin_egui::set_theme(&ctx, catppuccin_egui::FRAPPE);
         for i in 0..num_source_code_windows {
             egui::Window::new("POWERPOINT SOURCE CODE (top secret)")
