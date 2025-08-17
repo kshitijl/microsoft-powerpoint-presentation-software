@@ -502,6 +502,7 @@ impl SoundManager {
         }
     }
 }
+
 const MAX_SHOTS_PER_SLIDE: usize = 10;
 const TAKE_SHOT_EVERY_N_SECS: f64 = 1.0;
 const SHOW_NEXT_SHOT_EVERY_N_SECS: f64 = 0.3;
@@ -875,23 +876,33 @@ impl OverlayState {
             .draw(None);
         }
     }
-    fn draw(&mut self, slide_number: i32) {
+    fn draw(&mut self, slide_number: i32, sounds: &SoundManager) {
         self.draw_mode_indicator();
         if let Some(slide_overlay) = self.overlay_by_slide.get(&slide_number) {
             for (idx, text_box) in slide_overlay.text_boxes.iter().enumerate() {
-                let mut border_color = None;
+                let mut currently_editing_this_one = false;
                 if let Some(currently_editing) = self.currently_editing {
                     if currently_editing.slide_number == slide_number
                         && currently_editing.box_number == idx
                     {
-                        border_color = Some(ORANGE);
+                        currently_editing_this_one = true;
                     }
                 }
-                if text_box.b.draw(border_color) {
+                let border_color = if currently_editing_this_one {
+                    Some(ORANGE)
+                } else {
+                    None
+                };
+
+                let this_one_is_clicked = text_box.b.draw(border_color);
+
+                if this_one_is_clicked && !currently_editing_this_one {
                     self.currently_editing = Some(EditTarget {
                         slide_number,
                         box_number: idx,
                     });
+
+                    sounds.play_effect_ex(Sound1::Alert, 1.0);
                 }
             }
         }
@@ -1248,7 +1259,7 @@ async fn main() {
             t.draw();
 
             draw_slide_numbers(slide_number);
-            overlay.draw(slide_number);
+            overlay.draw(slide_number, &sounds);
         }
         if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
