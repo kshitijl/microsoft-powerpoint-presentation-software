@@ -913,6 +913,7 @@ impl OverlayState {
                         box_number: idx,
                     });
 
+                    // TODO don't play this multiple times when mouse overlaps multiple boxes
                     sounds.play_effect_ex(Sound1::Alert, 1.0);
                 }
             }
