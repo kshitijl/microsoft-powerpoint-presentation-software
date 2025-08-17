@@ -1042,12 +1042,9 @@ async fn main() {
     sounds.play_music(Sound1::Horror);
 
     bg_color.insert(19, WHITE);
-    bg_color.insert(26, WHITE);
+    bg_color.insert(27, WHITE);
 
     loop {
-        // push_camera_state();
-        // set_default_camera();
-
         let mut slide_changed = false;
 
         if !overlay.is_currently_editing() {
@@ -1110,8 +1107,6 @@ async fn main() {
             pixelize(ss, 8);
             let texture = Texture2D::from_image(ss);
 
-            // draw_texture(&texture, 20.0, 30.0, WHITE);
-
             draw_texture_ex(
                 &texture,
                 0.0,
@@ -1136,12 +1131,6 @@ async fn main() {
                 .or_insert_with(|| random_la_theme_color());
             clear_background(*color);
 
-            egui_macroquad::ui(|egui_ctx| {
-                egui::Window::new("Debug").show(egui_ctx, |ui| {
-                    ui.label("Hello World!");
-                });
-            });
-            egui_macroquad::draw(); // This draws
             draw_line(
                 40.0 + slide_number as f32 * 40.0,
                 40.0,
@@ -1267,16 +1256,19 @@ async fn main() {
                     t.h1("wait no its POWERPOINT");
                 }
                 23 => {
-                    t.h1("how it works");
+                    t.h1("how does it work???");
                 }
                 24 => {
+                    t.h0("are you ready to find out?");
+                }
+                25 => {
                     t.h2("powerpoint source code is very");
                     t.h2("important for me");
                 }
                 25 => {
                     t.h3("hmm ok that was a lot of slides");
                 }
-                26 => {
+                27 => {
                     if !overlay.is_currently_editing() {
                         let scale = 1.5;
                         if is_key_down(KeyCode::Up) {
@@ -1315,12 +1307,16 @@ async fn main() {
                     screenshots.draw(current_time);
                 }
 
-                27 => {
+                28 => {
                     t.h1("what is your favorite color");
                     if slide_changed {
                         sounds.play_effect_ex(Sound1::WhatsYourFavoriteAminal, 1.0);
                         egui_stuff.show_bg_color_selector = true;
                     }
+                }
+                29 => {
+                    t.h2("you don't need an LLM");
+                    t.h3("to write 1000s of lines of bad code");
                 }
                 _otherwise => {
                     // nothing to see here
@@ -1379,10 +1375,8 @@ async fn main() {
             draw_text("EJEJE", 200.0, 200.0, 145.0, PINK);
             gl_use_default_material();
 
-            // pop_camera_state();
-
             set_default_camera();
-            // clear_background(BLACK);
+            clear_background(BLACK);
 
             if grayscale {
                 gl_use_material(&grayscale_material);
@@ -1397,8 +1391,8 @@ async fn main() {
                     ..Default::default()
                 },
             );
-            //egui_stuff.draw(slide_number, &mut bg_color, &sounds);
             gl_use_default_material();
+            egui_stuff.draw(slide_number, &mut bg_color, &sounds);
         }
         if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
