@@ -1,3 +1,4 @@
+use crate::miniquad::{BlendFactor, BlendState, BlendValue, Equation};
 use egui_extras;
 use egui_macroquad::*;
 use macroquad::audio::*;
@@ -928,11 +929,14 @@ varying vec4 color;
 varying vec2 uv;
 
 uniform lowp float iTime;
+uniform sampler2D Texture;
 
 void main() {
     // Make the color pulse red/green over time
     float pulse = sin(iTime * 2.0) * 0.5 + 0.5;
-    gl_FragColor = vec4(pulse, 1.0 - pulse, 0.0, 1.0);
+    vec4 texColor = texture2D(Texture, uv);
+    //gl_FragColor = vec4(pulse*texColor.r, pulse*texColor.g, pulse*texColor.b, texColor.a);
+    gl_FragColor = vec4(pulse*color.rgb, texColor.a);
 }
 "#;
 
@@ -946,26 +950,9 @@ varying lowp vec4 color;
 
 uniform mat4 Model;
 uniform mat4 Projection;
-uniform lowp float iTime;
 
 void main() {
-    vec3 center = vec3(250.0, 100.0, 0.0);
-    vec3 centeredPos = position - center;
-
-    float angle = iTime;
-    float c = cos(angle);
-    float s = sin(angle);
-
-    mat3 rotation = mat3(
-        c, -s, 0.0,
-        s,  c, 0.0,
-        0.0, 0.0, 1.0
-    );
-
-    vec3 rotatedPos = rotation * centeredPos;
-    vec3 finalPos = rotatedPos + center;
-    
-    gl_Position = Projection * Model * vec4(finalPos, 1);
+    gl_Position = Projection * Model * vec4(position, 1);
     color = color0 / 255.0;
     uv = texcoord;
 }
@@ -990,6 +977,14 @@ async fn main() {
         },
         MaterialParams {
             uniforms: vec![UniformDesc::new("iTime", UniformType::Float1)],
+            pipeline_params: PipelineParams {
+                color_blend: Some(BlendState::new(
+                    Equation::Add,
+                    BlendFactor::Value(BlendValue::SourceAlpha),
+                    BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+                )),
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -1335,7 +1330,7 @@ async fn main() {
 
             draw_rectangle(200., 50., 100., 100., RED); // Color will be overridden by shader
 
-            draw_text("EJEJE", 20.0, 20.0, 45.0, PINK);
+            draw_text("EJEJE", 200.0, 200.0, 145.0, PINK);
             gl_use_default_material();
         }
         if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
