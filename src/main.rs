@@ -2,6 +2,7 @@ use egui_extras;
 use egui_macroquad::*;
 use macroquad::audio::*;
 use macroquad::prelude::*;
+use macroquad::ui::root_ui;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
@@ -398,35 +399,38 @@ impl GameOfLifeState {
 
 #[derive(Hash, PartialEq, Eq, Copy, Clone)]
 enum Sound1 {
-    Laser,
+    Alert,
     Bye,
-    Horror,
-    SickTheme,
     CoolTheme,
-    HoustonProblem,
     DunDunDun,
+    Horror,
+    HoustonProblem,
+    Laser,
+    SickTheme,
 }
 
 static ALL_SOUNDS: &[Sound1] = &[
-    Sound1::Laser,
+    Sound1::Alert,
     Sound1::Bye,
-    Sound1::Horror,
-    Sound1::SickTheme,
     Sound1::CoolTheme,
-    Sound1::HoustonProblem,
     Sound1::DunDunDun,
+    Sound1::Horror,
+    Sound1::HoustonProblem,
+    Sound1::Laser,
+    Sound1::SickTheme,
 ];
 
 impl Sound1 {
     fn filename(&self) -> &str {
         match self {
-            Sound1::Laser => "./laser.wav",
+            Sound1::Alert => "./alert.wav",
             Sound1::Bye => "./goodbye.wav",
-            Sound1::Horror => "./horror.wav",
-            Sound1::SickTheme => "./sick-theme.wav",
             Sound1::CoolTheme => "./cool-theme.wav",
-            Sound1::HoustonProblem => "./houston-problem.wav",
             Sound1::DunDunDun => "./dun-dun-dun.wav",
+            Sound1::Horror => "./horror.wav",
+            Sound1::HoustonProblem => "./houston-problem.wav",
+            Sound1::Laser => "./laser.wav",
+            Sound1::SickTheme => "./sick-theme.wav",
         }
     }
 }
@@ -722,6 +726,13 @@ async fn main() {
     let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
     let mut sounds: SoundManager = SoundManager::new().await;
 
+    let button_style = root_ui().style_builder().font_size(50).build();
+    let ui_skin = macroquad::ui::Skin {
+        button_style,
+        ..root_ui().default_skin()
+    };
+    root_ui().push_skin(&ui_skin);
+
     let namedrop_slide_number = 17;
 
     let mut saved_ss: Option<Image> = None;
@@ -956,6 +967,11 @@ async fn main() {
                     }
 
                     draw_text("RECAP TIME", 400.0, 400.0, 100.0, ORANGE);
+                    if root_ui().button(vec2(400.0, 400.0), "RESET") {
+                        screenshots.x_offset = 0.0;
+                        screenshots.y_offset = 0.0;
+                        screenshots.scale_shots_by = 6.0;
+                    }
                     screenshots.draw(current_time);
                     let (mouse_wheel_x, mouse_wheel_y) = mouse_wheel();
 
@@ -969,7 +985,10 @@ async fn main() {
 
                 27 => {
                     t.h1("what is your favorite color");
-                    egui_stuff.show_bg_color_selector = true;
+                    if slide_changed {
+                        sounds.play_effect_ex(Sound1::Alert, 1.0);
+                        egui_stuff.show_bg_color_selector = true;
+                    }
                 }
                 _otherwise => {
                     // nothing to see here
