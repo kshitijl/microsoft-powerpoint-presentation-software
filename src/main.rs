@@ -572,7 +572,6 @@ impl ScreenshotManager {
             .or_insert_with(|| SlideScreenshotState::new());
 
         if shot_state.should_take_shot(current_time) {
-            debug!("adding shot for {}", slide_number);
             let shot = get_screen_data();
             let texture = Texture2D::from_image(&shot);
             shot_state.add_shot(texture, current_time);
@@ -723,9 +722,11 @@ impl EguiState {
 }
 
 struct OverlayTextBox {
+    has_not_been_edited_yet: bool,
     pos: Vec2,
     text: String,
     color: Color,
+    font_size: f32,
 }
 struct SlideOverlay {
     text_boxes: Vec<OverlayTextBox>,
@@ -739,14 +740,26 @@ impl SlideOverlay {
     }
 }
 
+#[derive(Copy, Clone)]
+struct EditTarget {
+    slide_number: i32,
+    box_number: usize,
+}
+
 struct OverlayState {
     overlay_by_slide: HashMap<i32, SlideOverlay>,
+    currently_editing: Option<EditTarget>,
+}
+
+fn is_printable(ch: char) -> bool {
+    return ch.is_alphabetic() || ch.is_numeric() || ch.is_ascii_punctuation() || ch == ' ';
 }
 
 impl OverlayState {
     fn new() -> Self {
         Self {
             overlay_by_slide: HashMap::new(),
+            currently_editing: None,
         }
     }
 
@@ -757,19 +770,60 @@ impl OverlayState {
             .or_insert_with(|| SlideOverlay::new());
 
         slide_overlay.text_boxes.push(OverlayTextBox {
+            has_not_been_edited_yet: true,
             pos: pos,
-            text: "WAHOO".to_string(),
+            text: "WAHOO!!".to_string(),
             color: random_la_theme_color(),
+            font_size: 60.0,
+        });
+
+        self.currently_editing = Some(EditTarget {
+            slide_number,
+            box_number: slide_overlay.text_boxes.len() - 1,
         });
     }
 
+    fn user_typed(&mut self, ch: char) {
+        if self.is_currently_editing() {
+            let editing = self.currently_editing.unwrap();
+            let text_box = &mut self
+                .overlay_by_slide
+                .get_mut(&editing.slide_number)
+                .unwrap()
+                .text_boxes[editing.box_number];
+
+            if ch == '\x08' || ch == '\x7f' {
+                text_box.text.pop();
+            } else {
+                if is_printable(ch) {
+                    if text_box.has_not_been_edited_yet {
+                        text_box.text = String::new();
+                        text_box.has_not_been_edited_yet = false;
+                    }
+                    text_box.text.push(ch);
+                }
+            }
+        }
+    }
+
+    fn is_currently_editing(&self) -> bool {
+        self.currently_editing.is_some()
+    }
+
+    fn draw_mode_indicator(&self) {
+        if self.is_currently_editing() {
+            draw_text("INSERT MODE", 10.0, screen_height() - 50.0, 100.0, ORANGE);
+        }
+    }
     fn draw(&self, slide_number: i32) {
+        self.draw_mode_indicator();
         if let Some(slide_overlay) = self.overlay_by_slide.get(&slide_number) {
             for text_box in slide_overlay.text_boxes.iter() {
-                let dimensions = measure_text(text_box.text.as_str(), None, 35.0 as _, 1.0);
+                let dimensions =
+                    measure_text(text_box.text.as_str(), None, text_box.font_size as _, 1.0);
                 draw_rectangle(
                     text_box.pos.x,
-                    text_box.pos.y - dimensions.offset_y,
+                    text_box.pos.y - dimensions.offset_y / 2.,
                     dimensions.width,
                     dimensions.height,
                     DARKGRAY,
@@ -777,8 +831,8 @@ impl OverlayState {
                 draw_text(
                     text_box.text.as_str(),
                     text_box.pos.x,
-                    text_box.pos.y,
-                    35.0,
+                    text_box.pos.y + dimensions.offset_y / 2.,
+                    text_box.font_size,
                     text_box.color,
                 );
             }
@@ -830,38 +884,54 @@ async fn main() {
             offset: vec2(-1.0, 1.0),
             ..Default::default()
         });
-        if is_key_pressed(KeyCode::Escape) {
-            return;
-        }
 
-        if is_key_pressed(KeyCode::Right) {
-            slide_number += 1;
-            slide_changed = true;
-        }
+        if !overlay.is_currently_editing() {
+            if is_key_pressed(KeyCode::Escape) {
+                return;
+            }
 
-        if is_key_pressed(KeyCode::Left) {
-            slide_number -= 1;
-            slide_changed = true;
-        }
-        if is_key_pressed(KeyCode::A) {
-            balls_enabled = !balls_enabled;
-        }
-        if is_key_pressed(KeyCode::C) {
-            sounds.play_effect_ex(Sound1::DunDunDun, 1.0);
-            egui_stuff.add_new_code_window(slide_number);
-        }
-        if is_key_pressed(KeyCode::I) {
-            let (x, y) = mouse_position();
-            overlay.start_text_box(slide_number, vec2(x, y));
-        }
+            if is_key_pressed(KeyCode::Right) {
+                slide_number += 1;
+                slide_changed = true;
+            }
 
-        if balls_enabled && (is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left)) {
-            let (mouse_x, mouse_y) = mouse_position();
-            sounds.play_effect(Sound1::Laser);
-            bouncy_balls
-                .entry(slide_number)
-                .or_default()
-                .push(BouncyBallState::random(mouse_x, mouse_y));
+            if is_key_pressed(KeyCode::Left) {
+                slide_number -= 1;
+                slide_changed = true;
+            }
+            if is_key_pressed(KeyCode::A) {
+                balls_enabled = !balls_enabled;
+            }
+            if is_key_pressed(KeyCode::C) {
+                sounds.play_effect_ex(Sound1::DunDunDun, 1.0);
+                egui_stuff.add_new_code_window(slide_number);
+            }
+            if is_key_pressed(KeyCode::I) {
+                let (x, y) = mouse_position();
+                overlay.start_text_box(slide_number, vec2(x, y));
+
+                while let Some(_) = get_char_pressed() {
+                    // consume the I that was just pressed
+                }
+            }
+
+            if balls_enabled && (is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left))
+            {
+                let (mouse_x, mouse_y) = mouse_position();
+                sounds.play_effect(Sound1::Laser);
+                bouncy_balls
+                    .entry(slide_number)
+                    .or_default()
+                    .push(BouncyBallState::random(mouse_x, mouse_y));
+            }
+        } else {
+            if is_key_pressed(KeyCode::Escape) {
+                overlay.currently_editing = None;
+            } else {
+                while let Some(ch) = get_char_pressed() {
+                    overlay.user_typed(ch);
+                }
+            }
         }
         let delta = get_frame_time();
         let current_time = get_time();
@@ -995,9 +1065,10 @@ async fn main() {
 
                     game_of_life.set(gol_x, gol_y);
                     // }
-
-                    if is_key_pressed(KeyCode::Space) {
-                        game_of_life.toggle_paused();
+                    if !overlay.is_currently_editing() {
+                        if is_key_pressed(KeyCode::Space) {
+                            game_of_life.toggle_paused();
+                        }
                     }
                 }
                 20 => {
@@ -1024,23 +1095,33 @@ async fn main() {
                     t.h3("hmm ok that was a lot of slides");
                 }
                 26 => {
-                    if is_key_down(KeyCode::Up) {
-                        screenshots.y_offset -= 7.0;
-                    }
-                    if is_key_down(KeyCode::Down) {
-                        screenshots.y_offset += 7.0;
-                    }
+                    if !overlay.is_currently_editing() {
+                        let scale = 1.5;
+                        if is_key_down(KeyCode::Up) {
+                            screenshots.y_offset -= 7.0;
+                        }
+                        if is_key_down(KeyCode::Down) {
+                            screenshots.y_offset += 7.0;
+                        }
 
-                    let scale = 1.5;
-                    if is_key_pressed(KeyCode::Equal) {
-                        screenshots.scale_shots_by /= scale;
-                        screenshots.x_offset *= scale;
-                        screenshots.y_offset *= scale;
-                    }
-                    if is_key_pressed(KeyCode::Minus) {
-                        screenshots.scale_shots_by *= scale;
-                        screenshots.x_offset /= scale;
-                        screenshots.y_offset /= scale;
+                        if is_key_pressed(KeyCode::Equal) {
+                            screenshots.scale_shots_by /= scale;
+                            screenshots.x_offset *= scale;
+                            screenshots.y_offset *= scale;
+                        }
+                        if is_key_pressed(KeyCode::Minus) {
+                            screenshots.scale_shots_by *= scale;
+                            screenshots.x_offset /= scale;
+                            screenshots.y_offset /= scale;
+                        }
+                        let (mouse_wheel_x, mouse_wheel_y) = mouse_wheel();
+
+                        if is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl) {
+                            screenshots.scale_shots_by *= f32::exp(-mouse_wheel_y / 1000.);
+                        } else {
+                            screenshots.x_offset += mouse_wheel_x;
+                            screenshots.y_offset += mouse_wheel_y;
+                        }
                     }
 
                     draw_text("RECAP TIME", 400.0, 400.0, 100.0, ORANGE);
@@ -1050,14 +1131,6 @@ async fn main() {
                         screenshots.scale_shots_by = 6.0;
                     }
                     screenshots.draw(current_time);
-                    let (mouse_wheel_x, mouse_wheel_y) = mouse_wheel();
-
-                    if is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl) {
-                        screenshots.scale_shots_by *= f32::exp(-mouse_wheel_y / 1000.);
-                    } else {
-                        screenshots.x_offset += mouse_wheel_x;
-                        screenshots.y_offset += mouse_wheel_y;
-                    }
                 }
 
                 27 => {
@@ -1076,12 +1149,14 @@ async fn main() {
                 .num_source_code_windows
                 .contains_key(&slide_number)
             {
-                if is_key_pressed(KeyCode::Equal) {
-                    egui_stuff.source_code_font_size += 4.;
-                }
-                if is_key_pressed(KeyCode::Minus) {
-                    egui_stuff.source_code_font_size =
-                        f32::max(1.0, egui_stuff.source_code_font_size - 4.);
+                if !overlay.is_currently_editing() {
+                    if is_key_pressed(KeyCode::Equal) {
+                        egui_stuff.source_code_font_size += 4.;
+                    }
+                    if is_key_pressed(KeyCode::Minus) {
+                        egui_stuff.source_code_font_size =
+                            f32::max(1.0, egui_stuff.source_code_font_size - 4.);
+                    }
                 }
             }
 
@@ -1116,7 +1191,7 @@ async fn main() {
             draw_slide_numbers(slide_number);
             overlay.draw(slide_number);
         }
-        if is_key_pressed(KeyCode::S) {
+        if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
                 saved_ss = Some(get_screen_data());
                 sounds.play_music(Sound1::CoolTheme);
