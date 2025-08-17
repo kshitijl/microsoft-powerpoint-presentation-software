@@ -728,17 +728,29 @@ struct TextBox {
 }
 
 impl TextBox {
-    fn draw(&self, border_color: Option<Color>) {
+    fn draw(&self, border_color: Option<Color>) -> bool {
+        let (x1, y1, x2, y2);
         let dimensions = measure_text(self.text.as_str(), None, self.font_size as _, 1.0);
         if let Some(border_color) = border_color {
             let thicc = 8.;
+            x1 = self.pos.x - thicc;
+            y1 = self.pos.y - dimensions.offset_y / 2. - thicc;
+
             draw_rectangle(
-                self.pos.x - thicc,
-                self.pos.y - dimensions.offset_y / 2. - thicc,
+                x1,
+                y1,
                 dimensions.width + 2. * thicc,
                 dimensions.height + 2. * thicc,
                 border_color,
             );
+
+            x2 = x1 + dimensions.width + 2. * thicc;
+            y2 = y1 + dimensions.height + 2. * thicc;
+        } else {
+            x1 = self.pos.x;
+            y1 = self.pos.y - dimensions.offset_y / 2.;
+            x2 = x1 + dimensions.width;
+            y2 = y1 + dimensions.height;
         }
         draw_rectangle(
             self.pos.x,
@@ -754,6 +766,13 @@ impl TextBox {
             self.font_size,
             self.color,
         );
+        let (mx, my) = mouse_position();
+
+        if mx > x1 && mx < x2 && my > y1 && my < y2 && is_mouse_button_down(MouseButton::Left) {
+            return true;
+        } else {
+            return false;
+        }
     }
 }
 
@@ -856,7 +875,7 @@ impl OverlayState {
             .draw(None);
         }
     }
-    fn draw(&self, slide_number: i32) {
+    fn draw(&mut self, slide_number: i32) {
         self.draw_mode_indicator();
         if let Some(slide_overlay) = self.overlay_by_slide.get(&slide_number) {
             for (idx, text_box) in slide_overlay.text_boxes.iter().enumerate() {
@@ -868,7 +887,12 @@ impl OverlayState {
                         border_color = Some(ORANGE);
                     }
                 }
-                text_box.b.draw(border_color);
+                if text_box.b.draw(border_color) {
+                    self.currently_editing = Some(EditTarget {
+                        slide_number,
+                        box_number: idx,
+                    });
+                }
             }
         }
     }
