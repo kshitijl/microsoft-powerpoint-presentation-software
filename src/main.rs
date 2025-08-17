@@ -10,6 +10,9 @@ const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
 on the slide with copyright, i draw over MICROSOFT and write MR SOFT
+ - have some kind of per slide overlay drawing state. could just be pixels 32x32 size. that's to draw over the microsoft name
+ - draw this overlay stuff at the very end of the loop, just before taking screenshots
+ - go into "text input mode". in text input mode, all keystrokes go to the overlay buffer which queues them up and stores them
 
 supported platforms
 
@@ -211,6 +214,10 @@ static LA_THEME_COLORS: LazyLock<Vec<Color>> = LazyLock::new(|| {
         ch(0x5fc697),
     ]
 });
+
+fn random_la_theme_color() -> Color {
+    LA_THEME_COLORS[macroquad::rand::rand() as usize % LA_THEME_COLORS.len()]
+}
 
 struct BouncyBallState {
     x: f32,
@@ -714,6 +721,70 @@ impl EguiState {
         egui_macroquad::draw();
     }
 }
+
+struct OverlayTextBox {
+    pos: Vec2,
+    text: String,
+    color: Color,
+}
+struct SlideOverlay {
+    text_boxes: Vec<OverlayTextBox>,
+}
+
+impl SlideOverlay {
+    fn new() -> Self {
+        Self {
+            text_boxes: Vec::new(),
+        }
+    }
+}
+
+struct OverlayState {
+    overlay_by_slide: HashMap<i32, SlideOverlay>,
+}
+
+impl OverlayState {
+    fn new() -> Self {
+        Self {
+            overlay_by_slide: HashMap::new(),
+        }
+    }
+
+    fn start_text_box(&mut self, slide_number: i32, pos: Vec2) {
+        let slide_overlay = self
+            .overlay_by_slide
+            .entry(slide_number)
+            .or_insert_with(|| SlideOverlay::new());
+
+        slide_overlay.text_boxes.push(OverlayTextBox {
+            pos: pos,
+            text: "WAHOO".to_string(),
+            color: random_la_theme_color(),
+        });
+    }
+
+    fn draw(&self, slide_number: i32) {
+        if let Some(slide_overlay) = self.overlay_by_slide.get(&slide_number) {
+            for text_box in slide_overlay.text_boxes.iter() {
+                let dimensions = measure_text(text_box.text.as_str(), None, 35.0 as _, 1.0);
+                draw_rectangle(
+                    text_box.pos.x,
+                    text_box.pos.y - dimensions.offset_y,
+                    dimensions.width,
+                    dimensions.height,
+                    DARKGRAY,
+                );
+                draw_text(
+                    text_box.text.as_str(),
+                    text_box.pos.x,
+                    text_box.pos.y,
+                    35.0,
+                    text_box.color,
+                );
+            }
+        }
+    }
+}
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
     let initial_slide_number = 25;
@@ -744,6 +815,8 @@ async fn main() {
     let mut egui_stuff = EguiState::new();
     let mut bg_color: HashMap<i32, Color> = HashMap::new();
     let mut balls_enabled = true;
+    let mut overlay = OverlayState::new();
+
     sounds.play_music(Sound1::Horror);
 
     bg_color.insert(19, WHITE);
@@ -777,6 +850,10 @@ async fn main() {
             sounds.play_effect_ex(Sound1::DunDunDun, 1.0);
             egui_stuff.add_new_code_window(slide_number);
         }
+        if is_key_pressed(KeyCode::I) {
+            let (x, y) = mouse_position();
+            overlay.start_text_box(slide_number, vec2(x, y));
+        }
 
         if balls_enabled && (is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left)) {
             let (mouse_x, mouse_y) = mouse_position();
@@ -808,9 +885,9 @@ async fn main() {
                 },
             );
         } else {
-            let color = bg_color.entry(slide_number).or_insert_with(|| {
-                LA_THEME_COLORS[macroquad::rand::rand() as usize % LA_THEME_COLORS.len()]
-            });
+            let color = bg_color
+                .entry(slide_number)
+                .or_insert_with(|| random_la_theme_color());
             clear_background(*color);
 
             draw_line(
@@ -1037,6 +1114,7 @@ async fn main() {
             t.draw();
 
             draw_slide_numbers(slide_number);
+            overlay.draw(slide_number);
         }
         if is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
@@ -1047,7 +1125,6 @@ async fn main() {
                 sounds.play_previous_music();
             }
         }
-
         screenshots.take(slide_number, current_time);
         next_frame().await
     }
