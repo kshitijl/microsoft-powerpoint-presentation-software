@@ -720,16 +720,49 @@ impl EguiState {
         egui_macroquad::draw();
     }
 }
-
-struct OverlayTextBox {
-    has_not_been_edited_yet: bool,
+struct TextBox {
     pos: Vec2,
     text: String,
     color: Color,
     font_size: f32,
 }
+
+impl TextBox {
+    fn draw(&self, border_color: Option<Color>) {
+        let dimensions = measure_text(self.text.as_str(), None, self.font_size as _, 1.0);
+        if let Some(border_color) = border_color {
+            let thicc = 8.;
+            draw_rectangle(
+                self.pos.x - thicc,
+                self.pos.y - dimensions.offset_y / 2. - thicc,
+                dimensions.width + 2. * thicc,
+                dimensions.height + 2. * thicc,
+                border_color,
+            );
+        }
+        draw_rectangle(
+            self.pos.x,
+            self.pos.y - dimensions.offset_y / 2.,
+            dimensions.width,
+            dimensions.height,
+            DARKGRAY,
+        );
+        draw_text(
+            self.text.as_str(),
+            self.pos.x,
+            self.pos.y + dimensions.offset_y / 2.,
+            self.font_size,
+            self.color,
+        );
+    }
+}
+
+struct EditableTextBox {
+    has_not_been_edited_yet: bool,
+    b: TextBox,
+}
 struct SlideOverlay {
-    text_boxes: Vec<OverlayTextBox>,
+    text_boxes: Vec<EditableTextBox>,
 }
 
 impl SlideOverlay {
@@ -769,12 +802,14 @@ impl OverlayState {
             .entry(slide_number)
             .or_insert_with(|| SlideOverlay::new());
 
-        slide_overlay.text_boxes.push(OverlayTextBox {
+        slide_overlay.text_boxes.push(EditableTextBox {
             has_not_been_edited_yet: true,
-            pos: pos,
-            text: "WAHOO!!".to_string(),
-            color: random_la_theme_color(),
-            font_size: 60.0,
+            b: TextBox {
+                pos: pos,
+                text: "WAHOO!!".to_string(),
+                color: random_la_theme_color(),
+                font_size: 60.0,
+            },
         });
 
         self.currently_editing = Some(EditTarget {
@@ -793,14 +828,14 @@ impl OverlayState {
                 .text_boxes[editing.box_number];
 
             if ch == '\x08' || ch == '\x7f' {
-                text_box.text.pop();
+                text_box.b.text.pop();
             } else {
                 if is_printable(ch) {
                     if text_box.has_not_been_edited_yet {
-                        text_box.text = String::new();
+                        text_box.b.text = String::new();
                         text_box.has_not_been_edited_yet = false;
                     }
-                    text_box.text.push(ch);
+                    text_box.b.text.push(ch);
                 }
             }
         }
@@ -812,29 +847,28 @@ impl OverlayState {
 
     fn draw_mode_indicator(&self) {
         if self.is_currently_editing() {
-            draw_text("INSERT MODE", 10.0, screen_height() - 50.0, 100.0, ORANGE);
+            TextBox {
+                pos: vec2(10., screen_height() - 50.0),
+                text: "INSERT MODE".to_string(),
+                color: ORANGE,
+                font_size: 100.0,
+            }
+            .draw(None);
         }
     }
     fn draw(&self, slide_number: i32) {
         self.draw_mode_indicator();
         if let Some(slide_overlay) = self.overlay_by_slide.get(&slide_number) {
-            for text_box in slide_overlay.text_boxes.iter() {
-                let dimensions =
-                    measure_text(text_box.text.as_str(), None, text_box.font_size as _, 1.0);
-                draw_rectangle(
-                    text_box.pos.x,
-                    text_box.pos.y - dimensions.offset_y / 2.,
-                    dimensions.width,
-                    dimensions.height,
-                    DARKGRAY,
-                );
-                draw_text(
-                    text_box.text.as_str(),
-                    text_box.pos.x,
-                    text_box.pos.y + dimensions.offset_y / 2.,
-                    text_box.font_size,
-                    text_box.color,
-                );
+            for (idx, text_box) in slide_overlay.text_boxes.iter().enumerate() {
+                let mut border_color = None;
+                if let Some(currently_editing) = self.currently_editing {
+                    if currently_editing.slide_number == slide_number
+                        && currently_editing.box_number == idx
+                    {
+                        border_color = Some(ORANGE);
+                    }
+                }
+                text_box.b.draw(border_color);
             }
         }
     }
@@ -907,6 +941,7 @@ async fn main() {
                 egui_stuff.add_new_code_window(slide_number);
             }
             if is_key_pressed(KeyCode::I) {
+                sounds.play_effect_ex(Sound1::Alert, 1.0);
                 let (x, y) = mouse_position();
                 overlay.start_text_box(slide_number, vec2(x, y));
 
