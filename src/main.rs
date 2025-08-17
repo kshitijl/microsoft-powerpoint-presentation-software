@@ -959,12 +959,6 @@ async fn main() {
 
     loop {
         let mut slide_changed = false;
-        set_camera(&Camera2D {
-            zoom: vec2(2.0 / screen_width(), 2.0 / screen_height()),
-
-            offset: vec2(-1.0, 1.0),
-            ..Default::default()
-        });
 
         if !overlay.is_currently_editing() {
             if is_key_pressed(KeyCode::Escape) {
