@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
-for each slide have a ring buffer of screenshots where every second a screenshot is taken and put in the ring buffer, then later there'll be a zoomed out slide showing all the slides
+on the slide with copyright, i draw over MICROSOFT and write MR SOFT
 
 supported platforms
 
@@ -376,7 +376,7 @@ impl GameOfLifeState {
                     if self.boards[1 - self.current_idx][x + y * self.xsize] {
                         BLUE
                     } else {
-                        WHITE
+                        BLANK
                     }
                 };
 
@@ -404,6 +404,7 @@ enum Sound1 {
     SickTheme,
     CoolTheme,
     HoustonProblem,
+    DunDunDun,
 }
 
 static ALL_SOUNDS: &[Sound1] = &[
@@ -413,6 +414,7 @@ static ALL_SOUNDS: &[Sound1] = &[
     Sound1::SickTheme,
     Sound1::CoolTheme,
     Sound1::HoustonProblem,
+    Sound1::DunDunDun,
 ];
 
 impl Sound1 {
@@ -424,6 +426,7 @@ impl Sound1 {
             Sound1::SickTheme => "./sick-theme.wav",
             Sound1::CoolTheme => "./cool-theme.wav",
             Sound1::HoustonProblem => "./houston-problem.wav",
+            Sound1::DunDunDun => "./dun-dun-dun.wav",
         }
     }
 }
@@ -620,9 +623,96 @@ impl ScreenshotManager {
     }
 }
 
+// lol hi everyone watching this on thursday august 21, 2025 HI!
+const TOP_SECRET_POWERPOINT_SOURCE_CODE: &str = include_str!("main.rs");
+
+struct EguiState {
+    num_source_code_windows: HashMap<i32, i32>,
+    show_bg_color_selector: bool,
+    source_code_font_size: f32,
+}
+
+impl EguiState {
+    fn new() -> Self {
+        Self {
+            num_source_code_windows: HashMap::new(),
+            show_bg_color_selector: false,
+            source_code_font_size: 12.0,
+        }
+    }
+
+    fn add_new_code_window(&mut self, slide_number: i32) {
+        *self
+            .num_source_code_windows
+            .entry(slide_number)
+            .or_insert(0) += 1;
+    }
+
+    fn draw(&mut self, slide_number: i32, bg_color: &mut HashMap<i32, Color>) {
+        let color_names = [
+            ("PINK", PINK),
+            ("RED", RED),
+            ("ORANGE", ORANGE),
+            ("YELLOW", YELLOW),
+            ("BLUE", BLUE),
+            ("WHITE", WHITE),
+            ("DARK GRAY", DARKGRAY),
+        ];
+
+        egui_macroquad::ui(|ctx| {
+            ctx.style_mut(|style| style.spacing.scroll = egui::style::ScrollStyle::solid());
+
+            catppuccin_egui::set_theme(&ctx, catppuccin_egui::FRAPPE);
+
+            if self.show_bg_color_selector {
+                egui::Window::new("FAVORITE COLOR")
+                    .default_pos(egui::pos2(150.0, 100.0))
+                    .show(ctx, |ui| {
+                        ui.spacing_mut().button_padding = egui::Vec2::new(20.0, 10.0);
+                        ui.spacing_mut().item_spacing = egui::Vec2::new(10.0, 10.0);
+                        ui.horizontal_wrapped(|ui| {
+                            for (name, color) in color_names {
+                                if ui.button(name).clicked() {
+                                    bg_color.insert(slide_number, color);
+                                }
+                            }
+                        });
+
+                        if ui
+                            .button(egui::RichText::new("goodbye please").size(50.0).strong())
+                            .clicked()
+                        {
+                            self.show_bg_color_selector = false;
+                        }
+                    });
+            }
+
+            if let Some(num_source_code_windows) = self.num_source_code_windows.get(&slide_number) {
+                for i in 0..*num_source_code_windows {
+                    egui::Window::new("POWERPOINT SOURCE CODE (top secret)")
+                        .id(egui::Id::new(slide_number * 1000 + i))
+                        .default_pos(egui::pos2((i % 10) as f32 * 100.0, i as f32 * 30.0))
+                        .vscroll(true)
+                        .show(ctx, |ui| {
+                            egui_extras::syntax_highlighting::code_view_ui(
+                                ui,
+                                &egui_extras::syntax_highlighting::CodeTheme::dark(
+                                    self.source_code_font_size,
+                                ),
+                                TOP_SECRET_POWERPOINT_SOURCE_CODE,
+                                "rs",
+                            );
+                        });
+                }
+            }
+        });
+
+        egui_macroquad::draw();
+    }
+}
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
-    let initial_slide_number = 17;
+    let initial_slide_number = 25;
     set_fullscreen(true);
     macroquad::rand::srand(100);
 
@@ -639,14 +729,17 @@ async fn main() {
     let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     let mut game_of_life: Option<GameOfLifeState> = None;
-    let mut num_source_code_windows: HashMap<i32, i32> = HashMap::new();
     let mut screenshots = ScreenshotManager::new();
+    let mut egui_stuff = EguiState::new();
     let mut bg_color: HashMap<i32, Color> = HashMap::new();
     let mut balls_enabled = true;
-    let mut source_code_font_size = 12.0;
     sounds.play_music(Sound1::Horror);
 
+    bg_color.insert(19, WHITE);
+    bg_color.insert(26, WHITE);
+
     loop {
+        let mut slide_changed = false;
         set_camera(&Camera2D {
             zoom: vec2(2.0 / screen_width(), 2.0 / screen_height()),
 
@@ -659,17 +752,19 @@ async fn main() {
 
         if is_key_pressed(KeyCode::Right) {
             slide_number += 1;
+            slide_changed = true;
         }
 
         if is_key_pressed(KeyCode::Left) {
             slide_number -= 1;
+            slide_changed = true;
         }
         if is_key_pressed(KeyCode::A) {
             balls_enabled = !balls_enabled;
         }
         if is_key_pressed(KeyCode::C) {
-            sounds.play_effect_ex(Sound1::HoustonProblem, 1.0);
-            *num_source_code_windows.entry(slide_number).or_insert(0) += 1;
+            sounds.play_effect_ex(Sound1::DunDunDun, 1.0);
+            egui_stuff.add_new_code_window(slide_number);
         }
 
         if balls_enabled && (is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left)) {
@@ -821,6 +916,9 @@ async fn main() {
                     t.h4("??? i feel like we need a short name ???");
                 }
                 21 => {
+                    if slide_changed {
+                        sounds.play_effect_ex(Sound1::HoustonProblem, 1.0);
+                    }
                     t.h2("how about \"COPYRIGHT?\" idk");
                 }
 
@@ -857,30 +955,41 @@ async fn main() {
                         screenshots.y_offset /= scale;
                     }
 
-                    clear_background(WHITE);
-
                     draw_text("RECAP TIME", 400.0, 400.0, 100.0, ORANGE);
                     screenshots.draw(current_time);
                     let (mouse_wheel_x, mouse_wheel_y) = mouse_wheel();
 
-                    screenshots.x_offset += mouse_wheel_x;
-                    screenshots.y_offset += mouse_wheel_y;
+                    if is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl) {
+                        screenshots.scale_shots_by *= f32::exp(-mouse_wheel_y / 1000.);
+                    } else {
+                        screenshots.x_offset += mouse_wheel_x;
+                        screenshots.y_offset += mouse_wheel_y;
+                    }
+                }
+
+                27 => {
+                    t.h1("what is your favorite color");
+                    egui_stuff.show_bg_color_selector = true;
                 }
                 _otherwise => {
                     // nothing to see here
                 }
             }
 
-            if let Some(count) = num_source_code_windows.get(&slide_number) {
+            if egui_stuff
+                .num_source_code_windows
+                .contains_key(&slide_number)
+            {
                 if is_key_pressed(KeyCode::Equal) {
-                    source_code_font_size += 4.;
+                    egui_stuff.source_code_font_size += 4.;
                 }
                 if is_key_pressed(KeyCode::Minus) {
-                    source_code_font_size = f32::max(1.0, source_code_font_size - 4.);
+                    egui_stuff.source_code_font_size =
+                        f32::max(1.0, egui_stuff.source_code_font_size - 4.);
                 }
-
-                draw_source_code_ui(slide_number, *count, source_code_font_size);
             }
+
+            egui_stuff.draw(slide_number, &mut bg_color);
 
             if let Some(balls) = bouncy_balls.get_mut(&slide_number) {
                 let mut i = balls.len();
@@ -985,34 +1094,4 @@ fn draw_slide_numbers(slide_number: i32) {
         40.0,
         color,
     );
-}
-
-// lol hi everyone watching this on thursday august 21, 2025 HI!
-const TOP_SECRET_POWERPOINT_SOURCE_CODE: &str = include_str!("main.rs");
-fn draw_source_code_ui(slide_number: i32, num_source_code_windows: i32, font_size: f32) {
-    egui_macroquad::ui(|ctx| {
-        ctx.style_mut(|style| style.spacing.scroll = egui::style::ScrollStyle::solid());
-
-        let zoom_delta = ctx.input(|i| i.zoom_delta());
-        if zoom_delta != 1.0 {
-            println!("xoom {}", zoom_delta);
-        }
-        catppuccin_egui::set_theme(&ctx, catppuccin_egui::FRAPPE);
-        for i in 0..num_source_code_windows {
-            egui::Window::new("POWERPOINT SOURCE CODE (top secret)")
-                .id(egui::Id::new(slide_number * 1000 + i))
-                .default_pos(egui::pos2((i % 10) as f32 * 100.0, i as f32 * 30.0))
-                .vscroll(true)
-                .show(ctx, |ui| {
-                    egui_extras::syntax_highlighting::code_view_ui(
-                        ui,
-                        &egui_extras::syntax_highlighting::CodeTheme::dark(font_size),
-                        TOP_SECRET_POWERPOINT_SOURCE_CODE,
-                        "rs",
-                    );
-                });
-        }
-    });
-
-    egui_macroquad::draw();
 }
