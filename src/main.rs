@@ -920,6 +920,39 @@ impl OverlayState {
         }
     }
 }
+
+const FRAGMENT_SHADER: &str = r#"#version 100
+precision lowp float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform float iTime;
+
+void main() {
+    // Make the color pulse red/green over time
+    float pulse = sin(iTime * 2.0) * 0.5 + 0.5;
+    gl_FragColor = vec4(pulse, 1.0 - pulse, 0.0, 1.0);
+}
+"#;
+
+const VERTEX_SHADER: &str = r#"#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+
+varying lowp vec2 uv;
+varying lowp vec4 color;
+
+uniform mat4 Model;
+uniform mat4 Projection;
+
+void main() {
+    gl_Position = Projection * Model * vec4(position, 1);
+    color = color0 / 255.0;
+}
+"#;
+
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
     let initial_slide_number = 25;
@@ -931,6 +964,18 @@ async fn main() {
     //     .unwrap();
     let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
     let mut sounds: SoundManager = SoundManager::new().await;
+
+    let material = load_material(
+        ShaderSource::Glsl {
+            vertex: VERTEX_SHADER,
+            fragment: FRAGMENT_SHADER,
+        },
+        MaterialParams {
+            uniforms: vec![UniformDesc::new("iTime", UniformType::Float1)],
+            ..Default::default()
+        },
+    )
+    .unwrap();
 
     let button_style = root_ui().style_builder().font_size(50).build();
     let ui_skin = macroquad::ui::Skin {
@@ -1266,6 +1311,12 @@ async fn main() {
 
             draw_slide_numbers(slide_number);
             overlay.draw(slide_number, &sounds);
+
+            gl_use_material(&material);
+            material.set_uniform("iTime", get_time() as f32);
+
+            draw_rectangle(200., 50., 100., 100., RED); // Color will be overridden by shader
+            gl_use_default_material();
         }
         if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
