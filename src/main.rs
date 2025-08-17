@@ -927,7 +927,7 @@ precision lowp float;
 varying vec4 color;
 varying vec2 uv;
 
-uniform float iTime;
+uniform lowp float iTime;
 
 void main() {
     // Make the color pulse red/green over time
@@ -946,10 +946,28 @@ varying lowp vec4 color;
 
 uniform mat4 Model;
 uniform mat4 Projection;
+uniform lowp float iTime;
 
 void main() {
-    gl_Position = Projection * Model * vec4(position, 1);
+    vec3 center = vec3(250.0, 100.0, 0.0);
+    vec3 centeredPos = position - center;
+
+    float angle = iTime;
+    float c = cos(angle);
+    float s = sin(angle);
+
+    mat3 rotation = mat3(
+        c, -s, 0.0,
+        s,  c, 0.0,
+        0.0, 0.0, 1.0
+    );
+
+    vec3 rotatedPos = rotation * centeredPos;
+    vec3 finalPos = rotatedPos + center;
+    
+    gl_Position = Projection * Model * vec4(finalPos, 1);
     color = color0 / 255.0;
+    uv = texcoord;
 }
 "#;
 
@@ -1316,6 +1334,8 @@ async fn main() {
             material.set_uniform("iTime", get_time() as f32);
 
             draw_rectangle(200., 50., 100., 100., RED); // Color will be overridden by shader
+
+            draw_text("EJEJE", 20.0, 20.0, 45.0, PINK);
             gl_use_default_material();
         }
         if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
