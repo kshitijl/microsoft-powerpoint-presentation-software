@@ -8,11 +8,12 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
-if there's an active fullscreen postprocessing shader, then put egui on top of everything else. otherwise put it behind in the usual place, so bouncy balls etc go over it.
+make the cube tumble, to see the depth test bug.
 
-OR take a look at how get_screen_data() works. and do full-screen shader postprocessing effects using get_screen_data(): draw everything as usual. then call get_screen_data(). convert it to a texture then set a camera and render target, set a postprocessing material, render the screen data texture to screen, then set it back to default material and default camera. THEN take another get_screen_data for the screenshots manager lol.
+put a crossfade shader effect at some point when changing slides. after next slide button is pressed, a quick animation should start, including the crossfade shader, and then finished.
+https://godotshaders.com/shader/particle-star/
 
-supported platforms
+turn off mouse pointer for the flashlight shader
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
@@ -909,14 +910,14 @@ impl OverlayState {
 }
 
 const FLASHLIGHT_FRAGMENT_SHADER: &str = r#"#version 100
-precision lowp float;
+precision mediump float;
 
 varying vec4 color;
 varying vec2 uv;
 
-uniform lowp float iTime;
-uniform lowp float mouseX;
-uniform lowp float mouseY;
+uniform mediump float iTime;
+uniform mediump float mouseX;
+uniform mediump float mouseY;
 uniform sampler2D Texture;
 
 void main() {
@@ -928,12 +929,12 @@ void main() {
 "#;
 
 const RIPPLE_FRAGMENT_SHADER: &str = r#"#version 100
-precision lowp float;
+precision highp float;
 
 varying vec4 color;
 varying vec2 uv;
 
-uniform lowp float iTime;
+uniform mediump float iTime;
 uniform sampler2D Texture;
 
 void main() {
@@ -950,12 +951,12 @@ attribute vec3 position;
 attribute vec2 texcoord;
 attribute vec4 color0;
 
-varying lowp vec2 uv;
-varying lowp vec4 color;
+varying highp vec2 uv;
+varying highp vec4 color;
 
 uniform mat4 Model;
 uniform mat4 Projection;
-uniform lowp float iTime;
+uniform highp float iTime;
 
 void main() {
     gl_Position = Projection * Model * vec4(position, 1.0);
@@ -965,7 +966,7 @@ void main() {
 "#;
 
 const GRAYSCALE_FRAGMENT_SHADER: &str = r#"#version 100
-precision lowp float;
+precision mediump float;
 
 varying vec4 color;
 varying vec2 uv;
@@ -982,7 +983,7 @@ void main() {
 "#;
 
 const PIXELATE_FRAGMENT_SHADER: &str = r#"#version 100
-precision lowp float;
+precision mediump float;
 
 varying vec4 color;
 varying vec2 uv;
@@ -998,7 +999,7 @@ void main() {
 }
 "#;
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Eq, PartialEq)]
 enum FullscreenEffect {
     Pixelate,
     Grayscale,
@@ -1050,6 +1051,13 @@ async fn main() {
         },
         MaterialParams {
             uniforms: vec![UniformDesc::new("iTime", UniformType::Float1)],
+            pipeline_params: PipelineParams {
+                // cull_face: miniquad::CullFace::Nothing,
+                // depth_test: miniquad::Comparison::LessOrEqual, // Try this
+                // front_face_order: miniquad::FrontFaceOrder::Clockwise,
+                // depth_write: true,
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -1122,6 +1130,7 @@ async fn main() {
 
             if is_key_pressed(KeyCode::Key1) {
                 current_effect = None;
+                show_mouse(true);
             }
             if is_key_pressed(KeyCode::Key2) {
                 current_effect = Some(FullscreenEffect::Pixelate);
@@ -1364,11 +1373,12 @@ async fn main() {
                     }
 
                     draw_text("RECAP TIME", 400.0, 400.0, 100.0, ORANGE);
-                    if root_ui().button(vec2(400.0, 400.0), "RESET") {
-                        screenshots.x_offset = 0.0;
-                        screenshots.y_offset = 0.0;
-                        screenshots.scale_shots_by = 6.0;
-                    }
+                    // TODO: make this a keypress
+                    // if root_ui().button(vec2(400.0, 400.0), "RESET") {
+                    //     screenshots.x_offset = 0.0;
+                    //     screenshots.y_offset = 0.0;
+                    //     screenshots.scale_shots_by = 6.0;
+                    // }
                     screenshots.draw(current_time);
                 }
 
@@ -1389,6 +1399,10 @@ async fn main() {
             }
 
             egui_stuff.draw(slide_number, &mut bg_color, &sounds);
+
+            // set_cursor_grab(true);
+            show_mouse(false);
+            //miniquad::window::set_mouse_cursor(miniquad::CursorIcon::NotAllowed);
 
             if egui_stuff
                 .num_source_code_windows
@@ -1442,12 +1456,19 @@ async fn main() {
             let rotation = current_time as f32;
             let x = (rotation * 0.7).sin() * 0.5;
             let y = (rotation * 0.5).cos() * 0.3;
+            let ss = get_screen_data();
+            let texture = Texture2D::from_image(&ss);
+
+            gl_use_material(&grayscale_material);
+
+            grayscale_material.set_uniform("iTime", current_time as f32);
             draw_cube(
-                vec3(x, y, 0.0),                // position
-                vec3(1.0, 1.0, 1.0),            // size
-                None,                           // texture
-                Color::new(1.0, 0.5, 0.2, 1.0), // orange color
+                vec3(x, y, y),       // position
+                vec3(1.0, 1.0, 1.0), // size
+                Some(&texture),
+                WHITE,
             );
+            gl_use_default_material();
 
             set_default_camera();
         }
