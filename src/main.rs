@@ -437,6 +437,7 @@ struct SoundManager {
     sounds: HashMap<Sound1, Sound>,
     current_music: Option<Sound1>,
     previous_music: Option<Sound1>,
+    muted: bool,
 }
 
 impl SoundManager {
@@ -449,11 +450,32 @@ impl SoundManager {
             sounds,
             current_music: None,
             previous_music: None,
+            muted: false,
+        }
+    }
+
+    fn toggle_mute(&mut self) {
+        self.muted = !self.muted;
+
+        if self.muted {
+            for (_, sound) in self.sounds.iter() {
+                set_sound_volume(sound, 0.0);
+            }
+        } else {
+            for (_, sound) in self.sounds.iter() {
+                // TODO remember previous volume for this sound. In reality
+                // to do this really right we'd need to know all the sounds in
+                // flight, including copies of the same sound.  But for now this
+                // is fine.
+                set_sound_volume(sound, 1.0);
+            }
         }
     }
 
     fn play_effect_ex(&self, sound: Sound1, volume: f32) {
         let sound = &self.sounds[&sound];
+
+        let volume = if self.muted { 0.0 } else { volume };
         play_sound(
             sound,
             PlaySoundParams {
@@ -477,11 +499,13 @@ impl SoundManager {
         }
 
         let sound = &self.sounds[&music];
+
+        let volume = if self.muted { 0.0 } else { 1.0 };
         play_sound(
             sound,
             PlaySoundParams {
                 looped: true,
-                volume: 1.,
+                volume,
             },
         );
         self.current_music = Some(music);
@@ -1137,6 +1161,10 @@ async fn main() {
                 egui_stuff.add_new_code_window(slide_number);
             }
 
+            if is_key_pressed(KeyCode::M) {
+                sounds.toggle_mute();
+            }
+
             if is_key_pressed(KeyCode::Key1) {
                 current_effect = None;
                 show_mouse(true);
@@ -1489,7 +1517,7 @@ async fn main() {
 
             grayscale_material.set_uniform("iTime", current_time as f32);
             draw_cube(
-                vec3(x, y, y),       // position
+                vec3(0.0, 0.0, 0.0),
                 vec3(1.0, 1.0, 1.0), // size
                 Some(&texture),
                 WHITE,
