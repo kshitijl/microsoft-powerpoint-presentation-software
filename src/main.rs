@@ -962,6 +962,28 @@ void main() {
 }
 "#;
 
+const PIXELATE_FRAGMENT_SHADER: &str = r#"#version 100
+precision lowp float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+
+void main() {
+  float num_pixels_per_side = 100.0;
+  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
+
+  vec4 texColor = texture2D(Texture, representative_uv);
+  gl_FragColor = texColor;
+}
+"#;
+
+enum FullscreenEffect {
+    Pixelate,
+    Grayscale,
+}
+
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
     let initial_slide_number = 25;
@@ -1003,6 +1025,15 @@ async fn main() {
     )
     .unwrap();
 
+    let pixelate_material = load_material(
+        ShaderSource::Glsl {
+            vertex: NOOP_VERTEX_SHADER,
+            fragment: PIXELATE_FRAGMENT_SHADER,
+        },
+        MaterialParams::default(),
+    )
+    .unwrap();
+
     let button_style = root_ui().style_builder().font_size(50).build();
     let ui_skin = macroquad::ui::Skin {
         button_style,
@@ -1022,9 +1053,9 @@ async fn main() {
     let mut bg_color: HashMap<i32, Color> = HashMap::new();
     let mut balls_enabled = true;
     let mut overlay = OverlayState::new();
-    let mut grayscale = false;
+    let mut current_effect: Option<FullscreenEffect> = None;
 
-    let render_target = render_target(screen_width() as u32, screen_height() as u32);
+    let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
 
     sounds.play_music(Sound1::Horror);
 
@@ -1055,8 +1086,14 @@ async fn main() {
                 sounds.play_effect_ex(Sound1::DunDunDun, 1.0);
                 egui_stuff.add_new_code_window(slide_number);
             }
-            if is_key_pressed(KeyCode::G) {
-                grayscale = !grayscale;
+            if is_key_pressed(KeyCode::Key0) {
+                current_effect = None;
+            }
+            if is_key_pressed(KeyCode::Key1) {
+                current_effect = Some(FullscreenEffect::Grayscale);
+            }
+            if is_key_pressed(KeyCode::Key2) {
+                current_effect = Some(FullscreenEffect::Pixelate);
             }
             if is_key_pressed(KeyCode::I) {
                 sounds.play_effect_ex(Sound1::Alert, 1.0);
@@ -1104,11 +1141,24 @@ async fn main() {
                 },
             );
         } else {
+            if current_render_target.texture.width() != screen_width()
+                || current_render_target.texture.height() != screen_height()
+            {
+                println!(
+                    "remaking render target. old: {} {}. new: {} {}",
+                    current_render_target.texture.width(),
+                    current_render_target.texture.height(),
+                    screen_width(),
+                    screen_height()
+                );
+                current_render_target =
+                    render_target(screen_width() as u32, screen_height() as u32);
+            }
             set_camera(&Camera2D {
                 zoom: vec2(2.0 / screen_width(), 2.0 / screen_height()),
                 target: vec2(0.0, 0.0),
                 offset: vec2(-1.0, -1.0),
-                render_target: Some(render_target.clone()),
+                render_target: Some(current_render_target.clone()),
                 ..Default::default()
             });
             let color = bg_color
@@ -1358,11 +1408,19 @@ async fn main() {
             set_default_camera();
             clear_background(BLACK);
 
-            if grayscale {
-                gl_use_material(&grayscale_material);
+            match current_effect {
+                None => {
+                    // do nothing. we're already using the default material
+                }
+                Some(FullscreenEffect::Grayscale) => {
+                    gl_use_material(&grayscale_material);
+                }
+                Some(FullscreenEffect::Pixelate) => {
+                    gl_use_material(&pixelate_material);
+                }
             }
             draw_texture_ex(
-                &render_target.texture,
+                &current_render_target.texture,
                 0.0,
                 0.0,
                 WHITE,
