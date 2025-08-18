@@ -1,5 +1,4 @@
 use crate::miniquad::{BlendFactor, BlendState, BlendValue, Equation};
-use egui_extras;
 use egui_macroquad::*;
 use macroquad::audio::*;
 use macroquad::prelude::*;
@@ -77,7 +76,7 @@ impl<'a> TextHelper<'a> {
             instructions: Vec::new(),
             // hsizes: vec![120.0, 90.0, 70.0, 60.0],
             hsizes: vec![90.0, 70.0, 50.0, 40.0, 30.0],
-            font: font,
+            font,
         }
     }
 
@@ -85,8 +84,8 @@ impl<'a> TextHelper<'a> {
         let dimensions = measure_text(msg, Some(self.font), font_size as _, 1.0);
         self.instructions.push(TextInstruction {
             msg: msg.to_string(),
-            dimensions: dimensions,
-            font_size: font_size,
+            dimensions,
+            font_size,
             color: BLACK,
         });
     }
@@ -224,7 +223,7 @@ struct BouncyBallState {
     color: Color,
 }
 fn frand() -> f32 {
-    return (macroquad::rand::rand() as f32) / (u32::MAX as f32);
+    (macroquad::rand::rand() as f32) / (u32::MAX as f32)
 }
 
 impl BouncyBallState {
@@ -261,7 +260,7 @@ impl BouncyBallState {
         {
             return false;
         }
-        return true;
+        true
     }
 }
 const LIFE_PIXEL_SIZE: usize = 16;
@@ -312,7 +311,7 @@ impl GameOfLifeState {
             return false;
         }
 
-        return true;
+        true
     }
 
     fn num_neighbors(&self, x: usize, y: usize) -> usize {
@@ -324,16 +323,15 @@ impl GameOfLifeState {
                 if dx == 0 && dy == 0 {
                     continue;
                 }
-                if self.is_legal_coordinate(neighbor_x, neighbor_y) {
-                    if self.boards[self.current_idx]
+                if self.is_legal_coordinate(neighbor_x, neighbor_y)
+                    && self.boards[self.current_idx]
                         [neighbor_x as usize + neighbor_y as usize * self.xsize]
-                    {
-                        answer += 1;
-                    }
+                {
+                    answer += 1;
                 }
             }
         }
-        return answer;
+        answer
     }
 
     fn step(&mut self) {
@@ -352,19 +350,12 @@ impl GameOfLifeState {
                 if cell_is_live {
                     if n < 2 {
                         next = false;
-                    } else if n == 2 || n == 3 {
-                        next = true;
                     } else {
-                        next = false;
+                        next = n == 2 || n == 3;
                     }
                 } else {
-                    if n == 3 {
-                        next = true;
-                    } else {
-                        next = false;
-                    }
+                    next = n == 3;
                 }
-
                 self.boards[other_idx][x + y * self.xsize] = next;
             }
         }
@@ -376,12 +367,10 @@ impl GameOfLifeState {
             for y in 0..self.ysize {
                 let color = if self.boards[self.current_idx][x + y * self.xsize] {
                     DARKGRAY
+                } else if self.boards[1 - self.current_idx][x + y * self.xsize] {
+                    BLUE
                 } else {
-                    if self.boards[1 - self.current_idx][x + y * self.xsize] {
-                        BLUE
-                    } else {
-                        BLANK
-                    }
+                    BLANK
                 };
 
                 draw_rectangle(
@@ -466,7 +455,7 @@ impl SoundManager {
     fn play_effect_ex(&self, sound: Sound1, volume: f32) {
         let sound = &self.sounds[&sound];
         play_sound(
-            &sound,
+            sound,
             PlaySoundParams {
                 looped: false,
                 volume,
@@ -489,7 +478,7 @@ impl SoundManager {
 
         let sound = &self.sounds[&music];
         play_sound(
-            &sound,
+            sound,
             PlaySoundParams {
                 looped: true,
                 volume: 1.,
@@ -540,7 +529,7 @@ impl SlideScreenshotState {
     }
 
     fn should_take_shot(&self, current_time: f64) -> bool {
-        return current_time > self.time_of_last_shot + TAKE_SHOT_EVERY_N_SECS;
+        current_time > self.time_of_last_shot + TAKE_SHOT_EVERY_N_SECS
     }
 
     fn maybe_show_next_shot(&mut self, current_time: f64) {
@@ -572,7 +561,7 @@ impl ScreenshotManager {
         let shot_state = self
             .shots_by_slide
             .entry(slide_number)
-            .or_insert_with(|| SlideScreenshotState::new());
+            .or_insert_with(SlideScreenshotState::new);
 
         if shot_state.should_take_shot(current_time) {
             let shot = get_screen_data();
@@ -680,7 +669,7 @@ impl EguiState {
         egui_macroquad::ui(|ctx| {
             ctx.style_mut(|style| style.spacing.scroll = egui::style::ScrollStyle::solid());
 
-            catppuccin_egui::set_theme(&ctx, catppuccin_egui::FRAPPE);
+            catppuccin_egui::set_theme(ctx, catppuccin_egui::FRAPPE);
 
             if self.show_bg_color_selector {
                 egui::Window::new("FAVORITE COLOR")
@@ -777,11 +766,7 @@ impl TextBox {
         );
         let (mx, my) = mouse_position();
 
-        if mx > x1 && mx < x2 && my > y1 && my < y2 && is_mouse_button_down(MouseButton::Left) {
-            return true;
-        } else {
-            return false;
-        }
+        mx > x1 && mx < x2 && my > y1 && my < y2 && is_mouse_button_down(MouseButton::Left)
     }
 }
 
@@ -813,7 +798,7 @@ struct OverlayState {
 }
 
 fn is_printable(ch: char) -> bool {
-    return ch.is_alphabetic() || ch.is_numeric() || ch.is_ascii_punctuation() || ch == ' ';
+    ch.is_alphabetic() || ch.is_numeric() || ch.is_ascii_punctuation() || ch == ' '
 }
 
 impl OverlayState {
@@ -828,12 +813,12 @@ impl OverlayState {
         let slide_overlay = self
             .overlay_by_slide
             .entry(slide_number)
-            .or_insert_with(|| SlideOverlay::new());
+            .or_insert_with(SlideOverlay::new);
 
         slide_overlay.text_boxes.push(EditableTextBox {
             has_not_been_edited_yet: true,
             b: TextBox {
-                pos: pos,
+                pos,
                 text: "WAHOO!!".to_string(),
                 color: random_la_theme_color(),
                 font_size: 60.0,
@@ -858,21 +843,19 @@ impl OverlayState {
             return Some(text_box);
         }
 
-        return None;
+        None
     }
 
     fn user_typed(&mut self, ch: char) {
         if let Some(text_box) = self.get_currently_editing() {
             if ch == '\x08' || ch == '\x7f' {
                 text_box.b.text.pop();
-            } else {
-                if is_printable(ch) {
-                    if text_box.has_not_been_edited_yet {
-                        text_box.b.text = String::new();
-                        text_box.has_not_been_edited_yet = false;
-                    }
-                    text_box.b.text.push(ch);
+            } else if is_printable(ch) {
+                if text_box.has_not_been_edited_yet {
+                    text_box.b.text = String::new();
+                    text_box.has_not_been_edited_yet = false;
                 }
+                text_box.b.text.push(ch);
             }
         }
     }
@@ -897,13 +880,13 @@ impl OverlayState {
         if let Some(slide_overlay) = self.overlay_by_slide.get(&slide_number) {
             for (idx, text_box) in slide_overlay.text_boxes.iter().enumerate() {
                 let mut currently_editing_this_one = false;
-                if let Some(currently_editing) = self.currently_editing {
-                    if currently_editing.slide_number == slide_number
-                        && currently_editing.box_number == idx
-                    {
-                        currently_editing_this_one = true;
-                    }
+                if let Some(currently_editing) = self.currently_editing
+                    && currently_editing.slide_number == slide_number
+                    && currently_editing.box_number == idx
+                {
+                    currently_editing_this_one = true;
                 }
+
                 let border_color = if currently_editing_this_one {
                     Some(ORANGE)
                 } else {
@@ -1041,7 +1024,7 @@ async fn main() {
     let mut overlay = OverlayState::new();
     let mut grayscale = false;
 
-    let mut render_target = render_target(screen_width() as u32, screen_height() as u32);
+    let render_target = render_target(screen_width() as u32, screen_height() as u32);
 
     sounds.play_music(Sound1::Horror);
 
@@ -1080,7 +1063,7 @@ async fn main() {
                 let (x, y) = mouse_position();
                 overlay.start_text_box(slide_number, vec2(x, y));
 
-                while let Some(_) = get_char_pressed() {
+                while get_char_pressed().is_some() {
                     // consume the I that was just pressed
                 }
             }
@@ -1094,13 +1077,11 @@ async fn main() {
                     .or_default()
                     .push(BouncyBallState::random(mouse_x, mouse_y));
             }
+        } else if is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Enter) {
+            overlay.currently_editing = None;
         } else {
-            if is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Enter) {
-                overlay.currently_editing = None;
-            } else {
-                while let Some(ch) = get_char_pressed() {
-                    overlay.user_typed(ch);
-                }
+            while let Some(ch) = get_char_pressed() {
+                overlay.user_typed(ch);
             }
         }
         let delta = get_frame_time();
@@ -1132,7 +1113,7 @@ async fn main() {
             });
             let color = bg_color
                 .entry(slide_number)
-                .or_insert_with(|| random_la_theme_color());
+                .or_insert_with(random_la_theme_color);
             clear_background(*color);
 
             draw_line(
@@ -1231,7 +1212,6 @@ async fn main() {
                     game_of_life.step();
                     game_of_life.draw();
 
-                    // if is_mouse_button_down(MouseButton::Right) {
                     let (mouse_x, mouse_y) = mouse_position();
                     let (gol_x, gol_y) = (
                         mouse_x as usize / LIFE_PIXEL_SIZE,
@@ -1239,11 +1219,8 @@ async fn main() {
                     );
 
                     game_of_life.set(gol_x, gol_y);
-                    // }
-                    if !overlay.is_currently_editing() {
-                        if is_key_pressed(KeyCode::Space) {
-                            game_of_life.toggle_paused();
-                        }
+                    if !overlay.is_currently_editing() && is_key_pressed(KeyCode::Space) {
+                        game_of_life.toggle_paused();
                     }
                 }
                 20 => {
@@ -1269,7 +1246,7 @@ async fn main() {
                     t.h2("powerpoint source code is very");
                     t.h2("important for me");
                 }
-                25 => {
+                26 => {
                     t.h3("hmm ok that was a lot of slides");
                 }
                 27 => {
@@ -1330,15 +1307,14 @@ async fn main() {
             if egui_stuff
                 .num_source_code_windows
                 .contains_key(&slide_number)
+                && !overlay.is_currently_editing()
             {
-                if !overlay.is_currently_editing() {
-                    if is_key_pressed(KeyCode::Equal) {
-                        egui_stuff.source_code_font_size += 4.;
-                    }
-                    if is_key_pressed(KeyCode::Minus) {
-                        egui_stuff.source_code_font_size =
-                            f32::max(1.0, egui_stuff.source_code_font_size - 4.);
-                    }
+                if is_key_pressed(KeyCode::Equal) {
+                    egui_stuff.source_code_font_size += 4.;
+                }
+                if is_key_pressed(KeyCode::Minus) {
+                    egui_stuff.source_code_font_size =
+                        f32::max(1.0, egui_stuff.source_code_font_size - 4.);
                 }
             }
 
