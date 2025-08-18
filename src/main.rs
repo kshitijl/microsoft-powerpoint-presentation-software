@@ -1439,9 +1439,11 @@ async fn main() {
                 target: vec3(0.0, 0.0, 0.0),
                 ..Default::default()
             });
-
+            let rotation = current_time as f32;
+            let x = (rotation * 0.7).sin() * 0.5;
+            let y = (rotation * 0.5).cos() * 0.3;
             draw_cube(
-                vec3(0.0, 0.0, 0.0),            // position
+                vec3(x, y, 0.0),                // position
                 vec3(1.0, 1.0, 1.0),            // size
                 None,                           // texture
                 Color::new(1.0, 0.5, 0.2, 1.0), // orange color
