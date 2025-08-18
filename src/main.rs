@@ -1432,6 +1432,22 @@ async fn main() {
 
             draw_slide_numbers(slide_number);
             overlay.draw(slide_number, &sounds);
+
+            set_camera(&Camera3D {
+                position: vec3(0.0, 1.0, 4.0),
+                up: vec3(0.0, 1.0, 0.0),
+                target: vec3(0.0, 0.0, 0.0),
+                ..Default::default()
+            });
+
+            draw_cube(
+                vec3(0.0, 0.0, 0.0),            // position
+                vec3(1.0, 1.0, 1.0),            // size
+                None,                           // texture
+                Color::new(1.0, 0.5, 0.2, 1.0), // orange color
+            );
+
+            set_default_camera();
         }
         if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
