@@ -955,9 +955,10 @@ varying lowp vec4 color;
 
 uniform mat4 Model;
 uniform mat4 Projection;
+uniform lowp float iTime;
 
 void main() {
-    gl_Position = Projection * Model * vec4(position, 1);
+    gl_Position = Projection * Model * vec4(position, 1.0);
     color = color0 / 255.0;
     uv = texcoord;
 }
@@ -1047,7 +1048,10 @@ async fn main() {
             vertex: NOOP_VERTEX_SHADER,
             fragment: GRAYSCALE_FRAGMENT_SHADER,
         },
-        MaterialParams::default(),
+        MaterialParams {
+            uniforms: vec![UniformDesc::new("iTime", UniformType::Float1)],
+            ..Default::default()
+        },
     )
     .unwrap();
 
@@ -1056,7 +1060,10 @@ async fn main() {
             vertex: NOOP_VERTEX_SHADER,
             fragment: PIXELATE_FRAGMENT_SHADER,
         },
-        MaterialParams::default(),
+        MaterialParams {
+            uniforms: vec![UniformDesc::new("iTime", UniformType::Float1)],
+            ..Default::default()
+        },
     )
     .unwrap();
 
@@ -1438,13 +1445,18 @@ async fn main() {
         if let Some(effect) = current_effect {
             let ss = get_screen_data();
             let texture = Texture2D::from_image(&ss);
+            clear_background(BLANK);
 
             match effect {
                 FullscreenEffect::Grayscale => {
-                    gl_use_material(&grayscale_material);
+                    let material = &grayscale_material;
+                    gl_use_material(material);
+                    material.set_uniform("iTime", get_time() as f32);
                 }
                 FullscreenEffect::Pixelate => {
-                    gl_use_material(&pixelate_material);
+                    let material = &pixelate_material;
+                    gl_use_material(material);
+                    material.set_uniform("iTime", get_time() as f32);
                 }
                 FullscreenEffect::Ripple => {
                     let material = &ripple_material;
