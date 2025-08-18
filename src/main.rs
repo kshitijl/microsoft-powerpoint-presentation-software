@@ -1,4 +1,3 @@
-use crate::miniquad::{BlendFactor, BlendState, BlendValue, Equation};
 use egui_macroquad::*;
 use macroquad::audio::*;
 use macroquad::prelude::*;
@@ -909,7 +908,26 @@ impl OverlayState {
     }
 }
 
-const FRAGMENT_SHADER: &str = r#"#version 100
+const FLASHLIGHT_FRAGMENT_SHADER: &str = r#"#version 100
+precision lowp float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform lowp float iTime;
+uniform lowp float mouseX;
+uniform lowp float mouseY;
+uniform sampler2D Texture;
+
+void main() {
+    float distance = length(vec2(uv.x - mouseX, uv.y - mouseY));
+
+    vec4 texColor = texture2D(Texture, uv);
+    gl_FragColor = texColor * exp(-distance * 6.0);
+}
+"#;
+
+const RIPPLE_FRAGMENT_SHADER: &str = r#"#version 100
 precision lowp float;
 
 varying vec4 color;
@@ -919,11 +937,11 @@ uniform lowp float iTime;
 uniform sampler2D Texture;
 
 void main() {
-    // Make the color pulse red/green over time
-    float pulse = sin(iTime * 2.0) * 0.5 + 0.5;
-    vec4 texColor = texture2D(Texture, uv);
-    //gl_FragColor = vec4(pulse*texColor.r, pulse*texColor.g, pulse*texColor.b, texColor.a);
-    gl_FragColor = vec4(pulse*color.rgb, texColor.a);
+    float distance = length(vec2(uv.x - 0.5, uv.y - 0.5));
+    vec2 rep_uv = uv + (uv - 0.5)*cos(distance*24.0 - iTime*4.0) * 0.03;
+    vec4 texColor = texture2D(Texture, rep_uv);
+
+    gl_FragColor = texColor; 
 }
 "#;
 
@@ -983,6 +1001,8 @@ void main() {
 enum FullscreenEffect {
     Pixelate,
     Grayscale,
+    Ripple,
+    Flashlight,
 }
 
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
@@ -991,27 +1011,32 @@ async fn main() {
     set_fullscreen(true);
     macroquad::rand::srand(100);
 
-    // let font = load_ttf_font("/Users/kshitijlauria/Library/Fonts/SourceCodePro-Regular.ttf")
-    //     .await
-    //     .unwrap();
     let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
     let mut sounds: SoundManager = SoundManager::new().await;
 
-    let material = load_material(
+    let ripple_material = load_material(
         ShaderSource::Glsl {
             vertex: NOOP_VERTEX_SHADER,
-            fragment: FRAGMENT_SHADER,
+            fragment: RIPPLE_FRAGMENT_SHADER,
         },
         MaterialParams {
             uniforms: vec![UniformDesc::new("iTime", UniformType::Float1)],
-            pipeline_params: PipelineParams {
-                color_blend: Some(BlendState::new(
-                    Equation::Add,
-                    BlendFactor::Value(BlendValue::SourceAlpha),
-                    BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
-                )),
-                ..Default::default()
-            },
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let flashlight_material = load_material(
+        ShaderSource::Glsl {
+            vertex: NOOP_VERTEX_SHADER,
+            fragment: FLASHLIGHT_FRAGMENT_SHADER,
+        },
+        MaterialParams {
+            uniforms: vec![
+                UniformDesc::new("iTime", UniformType::Float1),
+                UniformDesc::new("mouseX", UniformType::Float1),
+                UniformDesc::new("mouseY", UniformType::Float1),
+            ],
             ..Default::default()
         },
     )
@@ -1087,15 +1112,23 @@ async fn main() {
                 sounds.play_effect_ex(Sound1::DunDunDun, 1.0);
                 egui_stuff.add_new_code_window(slide_number);
             }
-            if is_key_pressed(KeyCode::Key0) {
-                current_effect = None;
-            }
+
             if is_key_pressed(KeyCode::Key1) {
-                current_effect = Some(FullscreenEffect::Grayscale);
+                current_effect = None;
             }
             if is_key_pressed(KeyCode::Key2) {
                 current_effect = Some(FullscreenEffect::Pixelate);
             }
+            if is_key_pressed(KeyCode::Key3) {
+                current_effect = Some(FullscreenEffect::Ripple);
+            }
+            if is_key_pressed(KeyCode::Key4) {
+                current_effect = Some(FullscreenEffect::Flashlight);
+            }
+            if is_key_pressed(KeyCode::Key5) {
+                current_effect = Some(FullscreenEffect::Grayscale);
+            }
+
             if is_key_pressed(KeyCode::I) {
                 sounds.play_effect_ex(Sound1::Alert, 1.0);
                 let (x, y) = mouse_position();
@@ -1412,6 +1445,23 @@ async fn main() {
                 }
                 FullscreenEffect::Pixelate => {
                     gl_use_material(&pixelate_material);
+                }
+                FullscreenEffect::Ripple => {
+                    let material = &ripple_material;
+                    gl_use_material(material);
+                    material.set_uniform("iTime", get_time() as f32);
+                }
+                FullscreenEffect::Flashlight => {
+                    let material = &flashlight_material;
+                    gl_use_material(material);
+                    material.set_uniform("iTime", get_time() as f32);
+
+                    let (mouse_x, mouse_y) = mouse_position();
+                    let mouse_x = mouse_x / screen_width();
+                    let mouse_y = mouse_y / screen_height();
+
+                    material.set_uniform("mouseX", mouse_x);
+                    material.set_uniform("mouseY", 1.0 - mouse_y);
                 }
             }
             draw_texture_ex(
