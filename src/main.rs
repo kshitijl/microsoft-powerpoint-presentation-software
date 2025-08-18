@@ -979,6 +979,7 @@ void main() {
 }
 "#;
 
+#[derive(Copy, Clone)]
 enum FullscreenEffect {
     Pixelate,
     Grayscale,
@@ -1154,13 +1155,6 @@ async fn main() {
                 current_render_target =
                     render_target(screen_width() as u32, screen_height() as u32);
             }
-            set_camera(&Camera2D {
-                zoom: vec2(2.0 / screen_width(), 2.0 / screen_height()),
-                target: vec2(0.0, 0.0),
-                offset: vec2(-1.0, -1.0),
-                render_target: Some(current_render_target.clone()),
-                ..Default::default()
-            });
             let color = bg_color
                 .entry(slide_number)
                 .or_insert_with(random_la_theme_color);
@@ -1354,6 +1348,8 @@ async fn main() {
                 }
             }
 
+            egui_stuff.draw(slide_number, &mut bg_color, &sounds);
+
             if egui_stuff
                 .num_source_code_windows
                 .contains_key(&slide_number)
@@ -1396,41 +1392,6 @@ async fn main() {
 
             draw_slide_numbers(slide_number);
             overlay.draw(slide_number, &sounds);
-
-            gl_use_material(&material);
-            material.set_uniform("iTime", get_time() as f32);
-
-            draw_rectangle(200., 50., 100., 100., RED); // Color will be overridden by shader
-
-            draw_text("EJEJE", 200.0, 200.0, 145.0, PINK);
-            gl_use_default_material();
-
-            set_default_camera();
-            clear_background(BLACK);
-
-            match current_effect {
-                None => {
-                    // do nothing. we're already using the default material
-                }
-                Some(FullscreenEffect::Grayscale) => {
-                    gl_use_material(&grayscale_material);
-                }
-                Some(FullscreenEffect::Pixelate) => {
-                    gl_use_material(&pixelate_material);
-                }
-            }
-            draw_texture_ex(
-                &current_render_target.texture,
-                0.0,
-                0.0,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(screen_width(), screen_height())),
-                    ..Default::default()
-                },
-            );
-            gl_use_default_material();
-            egui_stuff.draw(slide_number, &mut bg_color, &sounds);
         }
         if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
@@ -1440,6 +1401,30 @@ async fn main() {
                 saved_ss = None;
                 sounds.play_previous_music();
             }
+        }
+        if let Some(effect) = current_effect {
+            let ss = get_screen_data();
+            let texture = Texture2D::from_image(&ss);
+
+            match effect {
+                FullscreenEffect::Grayscale => {
+                    gl_use_material(&grayscale_material);
+                }
+                FullscreenEffect::Pixelate => {
+                    gl_use_material(&pixelate_material);
+                }
+            }
+            draw_texture_ex(
+                &texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(screen_width(), screen_height())),
+                    flip_y: true,
+                    ..Default::default()
+                },
+            );
         }
         screenshots.take(slide_number, current_time);
         next_frame().await
