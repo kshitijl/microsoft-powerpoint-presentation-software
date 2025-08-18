@@ -632,6 +632,7 @@ struct EguiState {
     num_source_code_windows: HashMap<i32, i32>,
     show_bg_color_selector: bool,
     source_code_font_size: f32,
+    show_cursor: bool,
 }
 
 impl EguiState {
@@ -640,6 +641,7 @@ impl EguiState {
             num_source_code_windows: HashMap::new(),
             show_bg_color_selector: false,
             source_code_font_size: 12.0,
+            show_cursor: true,
         }
     }
 
@@ -712,6 +714,13 @@ impl EguiState {
                             );
                         });
                 }
+            }
+
+            // This needs to be after the call to `code_view_ui`, otherwise it
+            // will get ignored and a cursor will be shown when on top of the
+            // code view.
+            if !self.show_cursor {
+                ctx.set_cursor_icon(egui::CursorIcon::None);
             }
         });
 
@@ -1131,6 +1140,7 @@ async fn main() {
             if is_key_pressed(KeyCode::Key1) {
                 current_effect = None;
                 show_mouse(true);
+                egui_stuff.show_cursor = true;
             }
             if is_key_pressed(KeyCode::Key2) {
                 current_effect = Some(FullscreenEffect::Pixelate);
@@ -1139,10 +1149,27 @@ async fn main() {
                 current_effect = Some(FullscreenEffect::Ripple);
             }
             if is_key_pressed(KeyCode::Key4) {
+                show_mouse(false);
+                egui_stuff.show_cursor = false;
+
                 current_effect = Some(FullscreenEffect::Flashlight);
             }
             if is_key_pressed(KeyCode::Key5) {
                 current_effect = Some(FullscreenEffect::Grayscale);
+            }
+
+            if current_effect == Some(FullscreenEffect::Flashlight) {
+                // Work around a macOS weird thing: when the mouse is not being
+                // shown, moving it all the way left to where my macOS taskbar
+                // is will re-show the cursor. At that point, simply calling
+                // `show_mouse(false)` won't un-show it again. But calling
+                // `show_mouse(true)` followed by `show_mouse(false)` does the
+                // job. Oh well.
+                let (mx, _my) = mouse_position();
+                if mx / screen_width() < 0.1 {
+                    show_mouse(true);
+                    show_mouse(false);
+                }
             }
 
             if is_key_pressed(KeyCode::I) {
@@ -1155,6 +1182,9 @@ async fn main() {
                 }
             }
 
+            // The binding to B is because sometimes in fullscreen the
+            // `is_mouse_button_down` doesn't work. I'm not sure why. It might
+            // be because of Aerospace.
             if balls_enabled && (is_key_down(KeyCode::B) || is_mouse_button_down(MouseButton::Left))
             {
                 let (mouse_x, mouse_y) = mouse_position();
@@ -1399,10 +1429,6 @@ async fn main() {
             }
 
             egui_stuff.draw(slide_number, &mut bg_color, &sounds);
-
-            // set_cursor_grab(true);
-            show_mouse(false);
-            //miniquad::window::set_mouse_cursor(miniquad::CursorIcon::NotAllowed);
 
             if egui_stuff
                 .num_source_code_windows
