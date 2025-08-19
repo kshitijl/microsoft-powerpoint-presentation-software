@@ -1,3 +1,4 @@
+use clap::Parser;
 use egui_macroquad::*;
 use macroquad::audio::*;
 use macroquad::prelude::*;
@@ -1108,9 +1109,9 @@ struct SlideNumberManager {
 
 const TOTAL_TRANSITION_TIME_IN_SECS: f64 = 0.5;
 impl SlideNumberManager {
-    fn new() -> Self {
+    fn new(start_at_slide: i32) -> Self {
         Self {
-            state: SlideState::OnSlide(16),
+            state: SlideState::OnSlide(start_at_slide),
             current_time: 0.0,
         }
     }
@@ -1188,14 +1189,39 @@ impl SlideNumberManager {
         }
     }
 }
+
+#[derive(Parser, Debug)]
+#[command(name = "mspp")]
+#[command(about = "Microsoft PowerPoint Presentation Software Copyright (C) 2025 Microsoft")]
+struct Args {
+    /// Mute sound at startup (press M to toggle mute during the slideshow)
+    #[arg(short, long)]
+    muted: bool,
+
+    /// Initial slide
+    #[arg(short, long, default_value = "1")]
+    start_at_slide: i32,
+
+    /// Windowed mode instead of fullscreen
+    #[arg(short, long)]
+    windowed: bool,
+}
+
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
-    set_fullscreen(true);
+    let args = Args::parse();
+
+    let should_fullscreen = !args.windowed;
+    if should_fullscreen {
+        set_fullscreen(true);
+    }
     macroquad::rand::srand(100);
 
     let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
     let mut sounds: SoundManager = SoundManager::new().await;
-    // sounds.muted = true;
+    if args.muted {
+        sounds.muted = true;
+    }
 
     let ripple_material = load_fullscreen_effect(RIPPLE_FRAGMENT_SHADER);
     let flashlight_material = load_fullscreen_effect(FLASHLIGHT_FRAGMENT_SHADER);
@@ -1215,7 +1241,7 @@ async fn main() {
     let mut balls_enabled = true;
     let mut overlay = OverlayState::new();
     let mut current_effect: Option<FullscreenEffect> = None;
-    let mut slide_changer = SlideNumberManager::new();
+    let mut slide_changer = SlideNumberManager::new(args.start_at_slide);
     let mut last_frame_slide = 0;
 
     let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
