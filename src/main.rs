@@ -1060,15 +1060,48 @@ fn load_fullscreen_effect(fragment_shader: &str) -> Material {
     )
     .unwrap()
 }
+
+struct SlideNumberManager {
+    slide_number: i32,
+    current_time: f64,
+}
+
+impl SlideNumberManager {
+    fn new() -> Self {
+        Self {
+            slide_number: 1,
+            current_time: 0.0,
+        }
+    }
+
+    fn get_current_slide(&self) -> i32 {
+        self.slide_number
+    }
+
+    fn goto_slide(&mut self, target: i32) {
+        self.slide_number = target;
+    }
+
+    fn next_slide(&mut self) {
+        self.goto_slide(self.get_current_slide() + 1);
+    }
+
+    fn prev_slide(&mut self) {
+        self.goto_slide(self.get_current_slide() - 1);
+    }
+
+    fn advance_time_to(&mut self, current_time: f64) {
+        self.current_time = current_time;
+    }
+}
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
 async fn main() {
-    let initial_slide_number = 1;
     set_fullscreen(true);
     macroquad::rand::srand(100);
 
     let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
     let mut sounds: SoundManager = SoundManager::new().await;
-    sounds.muted = true;
+    // sounds.muted = true;
 
     let ripple_material = load_fullscreen_effect(RIPPLE_FRAGMENT_SHADER);
     let flashlight_material = load_fullscreen_effect(FLASHLIGHT_FRAGMENT_SHADER);
@@ -1078,7 +1111,6 @@ async fn main() {
     let namedrop_slide_number = 17;
 
     let mut saved_ss: Option<Image> = None;
-    let mut slide_number: i32 = initial_slide_number;
     let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     let mut game_of_life: Option<GameOfLifeState> = None;
@@ -1088,6 +1120,7 @@ async fn main() {
     let mut balls_enabled = true;
     let mut overlay = OverlayState::new();
     let mut current_effect: Option<FullscreenEffect> = None;
+    let mut slide_changer = SlideNumberManager::new();
 
     let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
 
@@ -1097,7 +1130,11 @@ async fn main() {
     bg_color.insert(27, WHITE);
 
     loop {
+        let delta = get_frame_time();
+        let current_time = get_time();
+        slide_changer.advance_time_to(current_time);
         let mut slide_changed = false;
+        let slide_number = slide_changer.get_current_slide();
 
         if !overlay.is_currently_editing() {
             if is_key_pressed(KeyCode::Escape) {
@@ -1105,12 +1142,12 @@ async fn main() {
             }
 
             if is_key_pressed(KeyCode::Right) {
-                slide_number += 1;
+                slide_changer.next_slide();
                 slide_changed = true;
             }
 
             if is_key_pressed(KeyCode::Left) {
-                slide_number -= 1;
+                slide_changer.prev_slide();
                 slide_changed = true;
             }
             if is_key_pressed(KeyCode::A) {
@@ -1189,8 +1226,6 @@ async fn main() {
                 overlay.user_typed(ch);
             }
         }
-        let delta = get_frame_time();
-        let current_time = get_time();
 
         if let Some(ref mut ss) = saved_ss {
             clear_background(BLUE);
