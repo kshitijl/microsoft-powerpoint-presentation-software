@@ -1,19 +1,16 @@
 use egui_macroquad::*;
 use macroquad::audio::*;
 use macroquad::prelude::*;
-use macroquad::ui::root_ui;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
-make the cube tumble, to see the depth test bug.
-
 put a crossfade shader effect at some point when changing slides. after next slide button is pressed, a quick animation should start, including the crossfade shader, and then finished.
 https://godotshaders.com/shader/particle-star/
 
-turn off mouse pointer for the flashlight shader
+use the wii music for something at some point https://www.youtube.com/watch?v=Twi92KYddW4
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
@@ -987,12 +984,12 @@ attribute vec4 color0;
 varying highp vec2 uv;
 varying highp vec4 color;
 
-uniform mat4 Model;
+uniform mat4 GameModel;
 uniform mat4 Projection;
 uniform highp float iTime;
 
 void main() {
-    gl_Position = Projection * Model * vec4(position, 1.0);
+    gl_Position = Projection * GameModel * vec4(position, 1.0);
     color = color0 / 255.0;
     uv = texcoord;
 }
@@ -1040,80 +1037,43 @@ enum FullscreenEffect {
     Flashlight,
 }
 
-#[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
-async fn main() {
-    let initial_slide_number = 25;
-    set_fullscreen(true);
-    macroquad::rand::srand(100);
-
-    let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
-    let mut sounds: SoundManager = SoundManager::new().await;
-
-    let ripple_material = load_material(
+fn load_fullscreen_effect(fragment_shader: &str) -> Material {
+    load_material(
         ShaderSource::Glsl {
             vertex: NOOP_VERTEX_SHADER,
-            fragment: RIPPLE_FRAGMENT_SHADER,
-        },
-        MaterialParams {
-            uniforms: vec![UniformDesc::new("iTime", UniformType::Float1)],
-            ..Default::default()
-        },
-    )
-    .unwrap();
-
-    let flashlight_material = load_material(
-        ShaderSource::Glsl {
-            vertex: NOOP_VERTEX_SHADER,
-            fragment: FLASHLIGHT_FRAGMENT_SHADER,
+            fragment: fragment_shader,
         },
         MaterialParams {
             uniforms: vec![
                 UniformDesc::new("iTime", UniformType::Float1),
+                UniformDesc::new("GameModel", UniformType::Mat4),
                 UniformDesc::new("mouseX", UniformType::Float1),
                 UniformDesc::new("mouseY", UniformType::Float1),
             ],
-            ..Default::default()
-        },
-    )
-    .unwrap();
-
-    let grayscale_material = load_material(
-        ShaderSource::Glsl {
-            vertex: NOOP_VERTEX_SHADER,
-            fragment: GRAYSCALE_FRAGMENT_SHADER,
-        },
-        MaterialParams {
-            uniforms: vec![UniformDesc::new("iTime", UniformType::Float1)],
             pipeline_params: PipelineParams {
-                // cull_face: miniquad::CullFace::Nothing,
-                // depth_test: miniquad::Comparison::LessOrEqual, // Try this
-                // front_face_order: miniquad::FrontFaceOrder::Clockwise,
-                // depth_write: true,
+                depth_test: miniquad::Comparison::Less,
+                depth_write: true,
                 ..Default::default()
             },
             ..Default::default()
         },
     )
-    .unwrap();
+    .unwrap()
+}
+#[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
+async fn main() {
+    let initial_slide_number = 1;
+    set_fullscreen(true);
+    macroquad::rand::srand(100);
 
-    let pixelate_material = load_material(
-        ShaderSource::Glsl {
-            vertex: NOOP_VERTEX_SHADER,
-            fragment: PIXELATE_FRAGMENT_SHADER,
-        },
-        MaterialParams {
-            uniforms: vec![UniformDesc::new("iTime", UniformType::Float1)],
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
+    let mut sounds: SoundManager = SoundManager::new().await;
+    sounds.muted = true;
 
-    let button_style = root_ui().style_builder().font_size(50).build();
-    let ui_skin = macroquad::ui::Skin {
-        button_style,
-        ..root_ui().default_skin()
-    };
-    root_ui().push_skin(&ui_skin);
+    let ripple_material = load_fullscreen_effect(RIPPLE_FRAGMENT_SHADER);
+    let flashlight_material = load_fullscreen_effect(FLASHLIGHT_FRAGMENT_SHADER);
+    let grayscale_material = load_fullscreen_effect(GRAYSCALE_FRAGMENT_SHADER);
+    let pixelate_material = load_fullscreen_effect(PIXELATE_FRAGMENT_SHADER);
 
     let namedrop_slide_number = 17;
 
@@ -1507,21 +1467,29 @@ async fn main() {
                 target: vec3(0.0, 0.0, 0.0),
                 ..Default::default()
             });
-            let rotation = current_time as f32;
-            let x = (rotation * 0.7).sin() * 0.5;
-            let y = (rotation * 0.5).cos() * 0.3;
             let ss = get_screen_data();
             let texture = Texture2D::from_image(&ss);
 
             gl_use_material(&grayscale_material);
 
-            grayscale_material.set_uniform("iTime", current_time as f32);
-            draw_cube(
-                vec3(0.0, 0.0, 0.0),
-                vec3(1.0, 1.0, 1.0), // size
-                Some(&texture),
-                WHITE,
-            );
+            for i in 0..10 {
+                for j in 0..10 {
+                    let i = i as f32;
+                    let j = j as f32;
+                    let mut transform = glam::Mat4::from_translation(vec3(i - 5.0, j - 5.0, 0.0));
+                    transform = transform.mul_mat4(&glam::Mat4::from_rotation_x(
+                        current_time as f32 * (i * 5. + j) / 10.,
+                    ));
+                    grayscale_material.set_uniform("GameModel", transform);
+                    draw_cube(
+                        vec3(0.0, 0.0, 0.0),
+                        vec3(0.7, 0.7, 0.7),
+                        Some(&texture),
+                        // None,
+                        WHITE,
+                    );
+                }
+            }
             gl_use_default_material();
 
             set_default_camera();
@@ -1540,35 +1508,33 @@ async fn main() {
             let texture = Texture2D::from_image(&ss);
             clear_background(BLANK);
 
+            let material;
             match effect {
                 FullscreenEffect::Grayscale => {
-                    let material = &grayscale_material;
-                    gl_use_material(material);
-                    material.set_uniform("iTime", get_time() as f32);
+                    material = &grayscale_material;
                 }
                 FullscreenEffect::Pixelate => {
-                    let material = &pixelate_material;
-                    gl_use_material(material);
-                    material.set_uniform("iTime", get_time() as f32);
+                    material = &pixelate_material;
                 }
                 FullscreenEffect::Ripple => {
-                    let material = &ripple_material;
-                    gl_use_material(material);
-                    material.set_uniform("iTime", get_time() as f32);
+                    material = &ripple_material;
                 }
                 FullscreenEffect::Flashlight => {
-                    let material = &flashlight_material;
-                    gl_use_material(material);
-                    material.set_uniform("iTime", get_time() as f32);
-
-                    let (mouse_x, mouse_y) = mouse_position();
-                    let mouse_x = mouse_x / screen_width();
-                    let mouse_y = mouse_y / screen_height();
-
-                    material.set_uniform("mouseX", mouse_x);
-                    material.set_uniform("mouseY", 1.0 - mouse_y);
+                    material = &flashlight_material;
                 }
             }
+
+            gl_use_material(material);
+
+            material.set_uniform("iTime", get_time() as f32);
+            let (mouse_x, mouse_y) = mouse_position();
+            let mouse_x = mouse_x / screen_width();
+            let mouse_y = mouse_y / screen_height();
+
+            material.set_uniform("mouseX", mouse_x);
+            material.set_uniform("mouseY", 1.0 - mouse_y);
+
+            material.set_uniform("GameModel", glam::Mat4::IDENTITY);
             draw_texture_ex(
                 &texture,
                 0.0,
@@ -1580,8 +1546,11 @@ async fn main() {
                     ..Default::default()
                 },
             );
+
+            gl_use_default_material();
         }
         screenshots.take(slide_number, current_time);
+        draw_fps();
         next_frame().await
     }
 }
