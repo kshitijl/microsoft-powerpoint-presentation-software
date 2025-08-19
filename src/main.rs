@@ -1508,21 +1508,12 @@ async fn main() {
             let texture = Texture2D::from_image(&ss);
             clear_background(BLANK);
 
-            let material;
-            match effect {
-                FullscreenEffect::Grayscale => {
-                    material = &grayscale_material;
-                }
-                FullscreenEffect::Pixelate => {
-                    material = &pixelate_material;
-                }
-                FullscreenEffect::Ripple => {
-                    material = &ripple_material;
-                }
-                FullscreenEffect::Flashlight => {
-                    material = &flashlight_material;
-                }
-            }
+            let material = match effect {
+                FullscreenEffect::Grayscale => &grayscale_material,
+                FullscreenEffect::Pixelate => &pixelate_material,
+                FullscreenEffect::Ripple => &ripple_material,
+                FullscreenEffect::Flashlight => &flashlight_material,
+            };
 
             gl_use_material(material);
 
