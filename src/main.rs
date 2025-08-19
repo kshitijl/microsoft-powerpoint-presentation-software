@@ -9,8 +9,6 @@ const DEBUG_TEXT_LAYOUT: bool = false;
 /*
 implement crossfade transition effect: https://godotshaders.com/shader/particle-star/
 
-only have the transition delay for the slides where we'll actually do an effect.
-
 use the wii music for something at some point https://www.youtube.com/watch?v=Twi92KYddW4
 */
 
