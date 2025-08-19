@@ -7,8 +7,9 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
-put a crossfade shader effect at some point when changing slides. after next slide button is pressed, a quick animation should start, including the crossfade shader, and then finished.
-https://godotshaders.com/shader/particle-star/
+implement crossfade transition effect: https://godotshaders.com/shader/particle-star/
+
+only have the transition delay for the slides where we'll actually do an effect.
 
 use the wii music for something at some point https://www.youtube.com/watch?v=Twi92KYddW4
 */
@@ -1029,6 +1030,26 @@ void main() {
 }
 "#;
 
+const PIXELATE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+const float PI = 3.1415926535897932384626433832795;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+uniform mediump float effectElapsedFrac;
+
+void main() {
+  float num_pixels_per_side = 30.0 + 100.0 * (1.0 + sin(-PI * effectElapsedFrac));
+  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
+
+  vec4 texColor = texture2D(Texture, representative_uv);
+  gl_FragColor = texColor;
+}
+"#;
+
 #[derive(Copy, Clone, Eq, PartialEq)]
 enum FullscreenEffect {
     Pixelate,
@@ -1049,6 +1070,11 @@ fn load_fullscreen_effect(fragment_shader: &str) -> Material {
                 UniformDesc::new("GameModel", UniformType::Mat4),
                 UniformDesc::new("mouseX", UniformType::Float1),
                 UniformDesc::new("mouseY", UniformType::Float1),
+                // I guess we could pass in material-specific additional
+                // uniforms so that materials only have the uniforms they need.
+                // But for now it's probably fine for all materials to have the
+                // union of all uniforms needed by any shader.
+                UniformDesc::new("effectElapsedFrac", UniformType::Float1),
             ],
             pipeline_params: PipelineParams {
                 depth_test: miniquad::Comparison::Less,
@@ -1061,25 +1087,64 @@ fn load_fullscreen_effect(fragment_shader: &str) -> Material {
     .unwrap()
 }
 
+enum TransitionEffect {
+    Pixelate { elapsed_fraction: f32 },
+}
+
+enum SlideState {
+    OnSlide(i32),
+    Transitioning {
+        from: i32,
+        to: i32,
+        time_transition_started: f64,
+    },
+}
+
 struct SlideNumberManager {
-    slide_number: i32,
+    state: SlideState,
     current_time: f64,
 }
 
+const TOTAL_TRANSITION_TIME_IN_SECS: f64 = 0.5;
 impl SlideNumberManager {
     fn new() -> Self {
         Self {
-            slide_number: 1,
+            state: SlideState::OnSlide(16),
             current_time: 0.0,
         }
     }
 
     fn get_current_slide(&self) -> i32 {
-        self.slide_number
+        match self.state {
+            SlideState::OnSlide(s) => s,
+            SlideState::Transitioning {
+                from,
+                to,
+                time_transition_started,
+            } => {
+                let elapsed = self.current_time - time_transition_started;
+                if elapsed <= TOTAL_TRANSITION_TIME_IN_SECS / 2.0 {
+                    from
+                } else {
+                    to
+                }
+            }
+        }
     }
 
     fn goto_slide(&mut self, target: i32) {
-        self.slide_number = target;
+        match self.state {
+            SlideState::OnSlide(current) => {
+                self.state = SlideState::Transitioning {
+                    from: current,
+                    to: target,
+                    time_transition_started: self.current_time,
+                }
+            }
+            SlideState::Transitioning { .. } => {
+                // do nothing
+            }
+        }
     }
 
     fn next_slide(&mut self) {
@@ -1092,6 +1157,41 @@ impl SlideNumberManager {
 
     fn advance_time_to(&mut self, current_time: f64) {
         self.current_time = current_time;
+        match self.state {
+            SlideState::OnSlide(_) => {
+                // do nothing
+            }
+            SlideState::Transitioning {
+                from: _,
+                to,
+                time_transition_started,
+            } => {
+                let elapsed = self.current_time - time_transition_started;
+                if elapsed >= TOTAL_TRANSITION_TIME_IN_SECS {
+                    self.state = SlideState::OnSlide(to);
+                }
+            }
+        }
+    }
+
+    fn fullscreen_effect(&self) -> Option<TransitionEffect> {
+        match self.state {
+            SlideState::OnSlide(_) => None,
+            SlideState::Transitioning {
+                from: _,
+                to,
+                time_transition_started,
+            } => {
+                if to <= 20 {
+                    None
+                } else {
+                    let elapsed_time = (self.current_time - time_transition_started) as f32;
+                    let elapsed_fraction = elapsed_time / TOTAL_TRANSITION_TIME_IN_SECS as f32;
+
+                    Some(TransitionEffect::Pixelate { elapsed_fraction })
+                }
+            }
+        }
     }
 }
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
@@ -1107,6 +1207,7 @@ async fn main() {
     let flashlight_material = load_fullscreen_effect(FLASHLIGHT_FRAGMENT_SHADER);
     let grayscale_material = load_fullscreen_effect(GRAYSCALE_FRAGMENT_SHADER);
     let pixelate_material = load_fullscreen_effect(PIXELATE_FRAGMENT_SHADER);
+    let pixelate_transition_material = load_fullscreen_effect(PIXELATE_TRANSITION_FRAGMENT_SHADER);
 
     let namedrop_slide_number = 17;
 
@@ -1121,6 +1222,7 @@ async fn main() {
     let mut overlay = OverlayState::new();
     let mut current_effect: Option<FullscreenEffect> = None;
     let mut slide_changer = SlideNumberManager::new();
+    let mut last_frame_slide = 0;
 
     let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
 
@@ -1133,8 +1235,9 @@ async fn main() {
         let delta = get_frame_time();
         let current_time = get_time();
         slide_changer.advance_time_to(current_time);
-        let mut slide_changed = false;
         let slide_number = slide_changer.get_current_slide();
+        let slide_changed = slide_number != last_frame_slide;
+        last_frame_slide = slide_number;
 
         if !overlay.is_currently_editing() {
             if is_key_pressed(KeyCode::Escape) {
@@ -1143,12 +1246,10 @@ async fn main() {
 
             if is_key_pressed(KeyCode::Right) {
                 slide_changer.next_slide();
-                slide_changed = true;
             }
 
             if is_key_pressed(KeyCode::Left) {
                 slide_changer.prev_slide();
-                slide_changed = true;
             }
             if is_key_pressed(KeyCode::A) {
                 balls_enabled = !balls_enabled;
@@ -1446,6 +1547,10 @@ async fn main() {
                     t.h2("you don't need an LLM");
                     t.h3("to write 1000s of lines of bad code");
                 }
+
+                30 => {
+                    draw_cubes(&grayscale_material, current_time);
+                }
                 _otherwise => {
                     // nothing to see here
                 }
@@ -1495,39 +1600,6 @@ async fn main() {
 
             draw_slide_numbers(slide_number);
             overlay.draw(slide_number, &sounds);
-
-            set_camera(&Camera3D {
-                position: vec3(0.0, 1.0, 4.0),
-                up: vec3(0.0, 1.0, 0.0),
-                target: vec3(0.0, 0.0, 0.0),
-                ..Default::default()
-            });
-            let ss = get_screen_data();
-            let texture = Texture2D::from_image(&ss);
-
-            gl_use_material(&grayscale_material);
-
-            for i in 0..10 {
-                for j in 0..10 {
-                    let i = i as f32;
-                    let j = j as f32;
-                    let mut transform = glam::Mat4::from_translation(vec3(i - 5.0, j - 5.0, 0.0));
-                    transform = transform.mul_mat4(&glam::Mat4::from_rotation_x(
-                        current_time as f32 * (i * 5. + j) / 10.,
-                    ));
-                    grayscale_material.set_uniform("GameModel", transform);
-                    draw_cube(
-                        vec3(0.0, 0.0, 0.0),
-                        vec3(0.7, 0.7, 0.7),
-                        Some(&texture),
-                        // None,
-                        WHITE,
-                    );
-                }
-            }
-            gl_use_default_material();
-
-            set_default_camera();
         }
         if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
@@ -1538,16 +1610,23 @@ async fn main() {
                 sounds.play_previous_music();
             }
         }
-        if let Some(effect) = current_effect {
+        if current_effect.is_some() || slide_changer.fullscreen_effect().is_some() {
             let ss = get_screen_data();
             let texture = Texture2D::from_image(&ss);
             clear_background(BLANK);
 
-            let material = match effect {
-                FullscreenEffect::Grayscale => &grayscale_material,
-                FullscreenEffect::Pixelate => &pixelate_material,
-                FullscreenEffect::Ripple => &ripple_material,
-                FullscreenEffect::Flashlight => &flashlight_material,
+            let material = match slide_changer.fullscreen_effect() {
+                Some(TransitionEffect::Pixelate { elapsed_fraction }) => {
+                    pixelate_transition_material.set_uniform("effectElapsedFrac", elapsed_fraction);
+                    &pixelate_transition_material
+                }
+
+                None => match current_effect.unwrap() {
+                    FullscreenEffect::Grayscale => &grayscale_material,
+                    FullscreenEffect::Pixelate => &pixelate_material,
+                    FullscreenEffect::Ripple => &ripple_material,
+                    FullscreenEffect::Flashlight => &flashlight_material,
+                },
             };
 
             gl_use_material(material);
@@ -1575,10 +1654,51 @@ async fn main() {
 
             gl_use_default_material();
         }
-        screenshots.take(slide_number, current_time);
+
+        if slide_changer.fullscreen_effect().is_none() {
+            // Only take screenshots after the transition effect is done,
+            // otherwise the very first screenshot of every slide is a weird
+            // transition-effect-y shot.
+            screenshots.take(slide_number, current_time);
+        }
         draw_fps();
         next_frame().await
     }
+}
+
+fn draw_cubes(grayscale_material: &Material, current_time: f64) {
+    set_camera(&Camera3D {
+        position: vec3(0.0, 1.0, 4.0),
+        up: vec3(0.0, 1.0, 0.0),
+        target: vec3(0.0, 0.0, 0.0),
+        ..Default::default()
+    });
+    let ss = get_screen_data();
+    let texture = Texture2D::from_image(&ss);
+
+    gl_use_material(grayscale_material);
+
+    for i in 0..10 {
+        for j in 0..10 {
+            let i = i as f32;
+            let j = j as f32;
+            let mut transform = glam::Mat4::from_translation(vec3(i - 5.0, j - 5.0, 0.0));
+            transform = transform.mul_mat4(&glam::Mat4::from_rotation_x(
+                current_time as f32 * (i * 5. + j) / 10.,
+            ));
+            grayscale_material.set_uniform("GameModel", transform);
+            draw_cube(
+                vec3(0.0, 0.0, 0.0),
+                vec3(0.7, 0.7, 0.7),
+                Some(&texture),
+                // None,
+                WHITE,
+            );
+        }
+    }
+    gl_use_default_material();
+
+    set_default_camera();
 }
 
 fn draw_mspp_title() {
