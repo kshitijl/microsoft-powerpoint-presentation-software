@@ -1052,6 +1052,36 @@ void main() {
 }
 "#;
 
+const CROSSFADE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+const float PI = 3.1415926535897932384626433832795;
+
+const vec4 dissolveColor = vec4(1.0, 1.0, 1.0, 1.0);
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+uniform mediump float effectElapsedFrac;
+
+void main() {
+  vec4 color = texture2D(Texture, uv);
+
+  vec2 center = vec2(0.5, 0.5);
+
+  float dist = distance(uv, center);
+
+  float fadeWidth = 1.0 + sin(-PI * effectElapsedFrac);
+
+  float transition = fadeWidth - smoothstep(0.0, fadeWidth, dist);
+
+  vec4 finalColor = mix(dissolveColor, color, transition);
+
+  gl_FragColor = finalColor;
+}
+"#;
+
 #[derive(Copy, Clone, Eq, PartialEq)]
 enum FullscreenEffect {
     Pixelate,
@@ -1089,8 +1119,15 @@ fn load_fullscreen_effect(fragment_shader: &str) -> Material {
     .unwrap()
 }
 
+#[derive(Copy, Clone)]
 enum TransitionEffect {
-    Pixelate { elapsed_fraction: f32 },
+    Pixelate,
+    Crossfade,
+}
+
+struct Transition {
+    effect: TransitionEffect,
+    elapsed_fraction: f32,
 }
 
 enum SlideState {
@@ -1099,6 +1136,7 @@ enum SlideState {
         from: i32,
         to: i32,
         time_transition_started: f64,
+        effect: TransitionEffect,
     },
 }
 
@@ -1123,6 +1161,7 @@ impl SlideNumberManager {
                 from,
                 to,
                 time_transition_started,
+                effect: _,
             } => {
                 let elapsed = self.current_time - time_transition_started;
                 if elapsed <= TOTAL_TRANSITION_TIME_IN_SECS / 2.0 {
@@ -1141,10 +1180,18 @@ impl SlideNumberManager {
                     self.state = SlideState::OnSlide(target)
                 } else {
                     sounds.play_effect_ex(Sound1::Bubbles, 1.0);
+
+                    let effect = if target % 2 == 0 {
+                        TransitionEffect::Pixelate
+                    } else {
+                        TransitionEffect::Crossfade
+                    };
+
                     self.state = SlideState::Transitioning {
                         from: current,
                         to: target,
                         time_transition_started: self.current_time,
+                        effect,
                     }
                 }
             }
@@ -1164,6 +1211,7 @@ impl SlideNumberManager {
                 from: _,
                 to,
                 time_transition_started,
+                effect: _,
             } => {
                 let elapsed = self.current_time - time_transition_started;
                 if elapsed >= TOTAL_TRANSITION_TIME_IN_SECS {
@@ -1173,18 +1221,22 @@ impl SlideNumberManager {
         }
     }
 
-    fn fullscreen_effect(&self) -> Option<TransitionEffect> {
+    fn fullscreen_effect(&self) -> Option<Transition> {
         match self.state {
             SlideState::OnSlide(_) => None,
             SlideState::Transitioning {
                 from: _,
                 to: _,
                 time_transition_started,
+                effect,
             } => {
                 let elapsed_time = (self.current_time - time_transition_started) as f32;
                 let elapsed_fraction = elapsed_time / TOTAL_TRANSITION_TIME_IN_SECS as f32;
 
-                Some(TransitionEffect::Pixelate { elapsed_fraction })
+                Some(Transition {
+                    effect,
+                    elapsed_fraction,
+                })
             }
         }
     }
@@ -1228,6 +1280,8 @@ async fn main() {
     let grayscale_material = load_fullscreen_effect(GRAYSCALE_FRAGMENT_SHADER);
     let pixelate_material = load_fullscreen_effect(PIXELATE_FRAGMENT_SHADER);
     let pixelate_transition_material = load_fullscreen_effect(PIXELATE_TRANSITION_FRAGMENT_SHADER);
+    let crossfade_transition_material =
+        load_fullscreen_effect(CROSSFADE_TRANSITION_FRAGMENT_SHADER);
 
     let namedrop_slide_number = 17;
 
@@ -1636,9 +1690,16 @@ async fn main() {
             clear_background(BLANK);
 
             let material = match slide_changer.fullscreen_effect() {
-                Some(TransitionEffect::Pixelate { elapsed_fraction }) => {
-                    pixelate_transition_material.set_uniform("effectElapsedFrac", elapsed_fraction);
-                    &pixelate_transition_material
+                Some(Transition {
+                    effect,
+                    elapsed_fraction,
+                }) => {
+                    let material = match effect {
+                        TransitionEffect::Pixelate => &pixelate_transition_material,
+                        TransitionEffect::Crossfade => &crossfade_transition_material,
+                    };
+                    material.set_uniform("effectElapsedFrac", elapsed_fraction);
+                    material
                 }
 
                 None => match current_effect.unwrap() {
