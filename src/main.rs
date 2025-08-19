@@ -394,6 +394,7 @@ enum Sound1 {
     Horror,
     HoustonProblem,
     Laser,
+    MagicCircle,
     SickTheme,
     ThatsMyFavorite,
     WhatsYourFavoriteAminal,
@@ -407,6 +408,7 @@ static ALL_SOUNDS: &[Sound1] = &[
     Sound1::Horror,
     Sound1::HoustonProblem,
     Sound1::Laser,
+    Sound1::MagicCircle,
     Sound1::SickTheme,
     Sound1::ThatsMyFavorite,
     Sound1::WhatsYourFavoriteAminal,
@@ -422,6 +424,7 @@ impl Sound1 {
             Sound1::Horror => "./horror.wav",
             Sound1::HoustonProblem => "./houston-problem.wav",
             Sound1::Laser => "./laser.wav",
+            Sound1::MagicCircle => "./magic-circle.wav",
             Sound1::SickTheme => "./sick-theme.wav",
             Sound1::ThatsMyFavorite => "./thats-my-favorite.wav",
             Sound1::WhatsYourFavoriteAminal => "./whats-your-favorite-aminal.wav",
@@ -1130,12 +1133,13 @@ impl SlideNumberManager {
         }
     }
 
-    fn goto_slide(&mut self, target: i32) {
+    fn goto_slide(&mut self, target: i32, sounds: &SoundManager) {
         match self.state {
             SlideState::OnSlide(current) => {
                 if target <= 20 {
                     self.state = SlideState::OnSlide(target)
                 } else {
+                    sounds.play_effect_ex(Sound1::MagicCircle, 1.0);
                     self.state = SlideState::Transitioning {
                         from: current,
                         to: target,
@@ -1147,14 +1151,6 @@ impl SlideNumberManager {
                 // do nothing
             }
         }
-    }
-
-    fn next_slide(&mut self) {
-        self.goto_slide(self.get_current_slide() + 1);
-    }
-
-    fn prev_slide(&mut self) {
-        self.goto_slide(self.get_current_slide() - 1);
     }
 
     fn advance_time_to(&mut self, current_time: f64) {
@@ -1243,11 +1239,11 @@ async fn main() {
             }
 
             if is_key_pressed(KeyCode::Right) {
-                slide_changer.next_slide();
+                slide_changer.goto_slide(slide_number + 1, &sounds);
             }
 
             if is_key_pressed(KeyCode::Left) {
-                slide_changer.prev_slide();
+                slide_changer.goto_slide(slide_number - 1, &sounds);
             }
             if is_key_pressed(KeyCode::A) {
                 balls_enabled = !balls_enabled;
