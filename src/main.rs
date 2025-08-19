@@ -1135,10 +1135,14 @@ impl SlideNumberManager {
     fn goto_slide(&mut self, target: i32) {
         match self.state {
             SlideState::OnSlide(current) => {
-                self.state = SlideState::Transitioning {
-                    from: current,
-                    to: target,
-                    time_transition_started: self.current_time,
+                if target <= 20 {
+                    self.state = SlideState::OnSlide(target)
+                } else {
+                    self.state = SlideState::Transitioning {
+                        from: current,
+                        to: target,
+                        time_transition_started: self.current_time,
+                    }
                 }
             }
             SlideState::Transitioning { .. } => {
@@ -1179,17 +1183,13 @@ impl SlideNumberManager {
             SlideState::OnSlide(_) => None,
             SlideState::Transitioning {
                 from: _,
-                to,
+                to: _,
                 time_transition_started,
             } => {
-                if to <= 20 {
-                    None
-                } else {
-                    let elapsed_time = (self.current_time - time_transition_started) as f32;
-                    let elapsed_fraction = elapsed_time / TOTAL_TRANSITION_TIME_IN_SECS as f32;
+                let elapsed_time = (self.current_time - time_transition_started) as f32;
+                let elapsed_fraction = elapsed_time / TOTAL_TRANSITION_TIME_IN_SECS as f32;
 
-                    Some(TransitionEffect::Pixelate { elapsed_fraction })
-                }
+                Some(TransitionEffect::Pixelate { elapsed_fraction })
             }
         }
     }
