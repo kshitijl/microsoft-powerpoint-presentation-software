@@ -394,7 +394,7 @@ enum Sound1 {
     Horror,
     HoustonProblem,
     Laser,
-    MagicCircle,
+    Bubbles,
     SickTheme,
     ThatsMyFavorite,
     WhatsYourFavoriteAminal,
@@ -408,7 +408,7 @@ static ALL_SOUNDS: &[Sound1] = &[
     Sound1::Horror,
     Sound1::HoustonProblem,
     Sound1::Laser,
-    Sound1::MagicCircle,
+    Sound1::Bubbles,
     Sound1::SickTheme,
     Sound1::ThatsMyFavorite,
     Sound1::WhatsYourFavoriteAminal,
@@ -424,7 +424,7 @@ impl Sound1 {
             Sound1::Horror => "./horror.wav",
             Sound1::HoustonProblem => "./houston-problem.wav",
             Sound1::Laser => "./laser.wav",
-            Sound1::MagicCircle => "./magic-circle.wav",
+            Sound1::Bubbles => "./bubbles.wav",
             Sound1::SickTheme => "./sick-theme.wav",
             Sound1::ThatsMyFavorite => "./thats-my-favorite.wav",
             Sound1::WhatsYourFavoriteAminal => "./whats-your-favorite-aminal.wav",
@@ -1136,10 +1136,10 @@ impl SlideNumberManager {
     fn goto_slide(&mut self, target: i32, sounds: &SoundManager) {
         match self.state {
             SlideState::OnSlide(current) => {
-                if target <= 20 {
+                if target <= 21 {
                     self.state = SlideState::OnSlide(target)
                 } else {
-                    sounds.play_effect_ex(Sound1::MagicCircle, 1.0);
+                    sounds.play_effect_ex(Sound1::Bubbles, 1.0);
                     self.state = SlideState::Transitioning {
                         from: current,
                         to: target,
