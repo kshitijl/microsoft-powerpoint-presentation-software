@@ -5,40 +5,78 @@ use macroquad::prelude::*;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
-const DEBUG_TEXT_LAYOUT: bool = false;
+// lol hi everyone watching this on thursday august 21, 2025 HI!
+const TOP_SECRET_POWERPOINT_SOURCE_CODE: &str = include_str!("main.rs");
 
-/*
-*/
+static LA_THEME_COLORS: LazyLock<Vec<Color>> = LazyLock::new(|| {
+    vec![
+        ch(0xea369e),
+        ch(0xea3e7a),
+        ch(0xfdf952),
+        ch(0xec6734),
+        ch(0xeb5943),
+        ch(0xeb4d59),
+        ch(0x68ded3),
+        ch(0x60cee6),
+        ch(0x58bff9),
+        ch(0x5fc697),
+    ]
+});
 
-fn pixelize(image: &mut Image, pixel_size: i32) {
-    let width = image.width() as i32;
-    let height = image.height() as i32;
+fn random_la_theme_color() -> Color {
+    LA_THEME_COLORS[randusize() % LA_THEME_COLORS.len()]
+}
 
-    for y in (0..height).step_by(pixel_size as usize) {
-        for x in (0..width).step_by(pixel_size as usize) {
-            let sample_idx = ((y * width + x) * 4) as usize;
-            if sample_idx + 3 < image.bytes.len() {
-                let r = image.bytes[sample_idx];
-                let g = image.bytes[sample_idx + 1];
-                let b = image.bytes[sample_idx + 2];
-                let a = image.bytes[sample_idx + 3];
+struct BouncyBallState {
+    // We give them ids so that we can give them a rotation angle based on this
+    // identity. If we don't do that, and instead use their index in the vector
+    // to set rotation, then when balls leave that vector the ids change and the
+    // rotation angle jumps suddenly.
+    id: i32,
+    x: f32,
+    y: f32,
+    xvel: f32,
+    yvel: f32,
+    radius: f32,
+    color: Color,
+}
 
-                for dy in 0..pixel_size {
-                    for dx in 0..pixel_size {
-                        let nx = x + dx;
-                        let ny = y + dy;
+impl BouncyBallState {
+    fn step(&mut self, delta: f32) {
+        self.x += delta * self.xvel;
+        self.y += delta * self.yvel;
+    }
 
-                        if nx < width && ny < height {
-                            let idx = ((ny * width + nx) * 4) as usize;
-                            image.bytes[idx] = r;
-                            image.bytes[idx + 1] = g;
-                            image.bytes[idx + 2] = b;
-                            image.bytes[idx + 3] = a;
-                        }
-                    }
-                }
-            }
+    fn draw(&self) {
+        draw_circle(self.x, self.y, self.radius, self.color);
+    }
+
+    fn random(id: i32, x: f32, y: f32) -> Self {
+        let xvel = 100.0 + screen_width() * (frand() - 0.5);
+        let yvel = 50.0 + 130.0 * (frand() - 0.5);
+        let radius = 15.0 + 30.0 * frand();
+        let color_idx = randusize() % LA_THEME_COLORS.len();
+        let color = LA_THEME_COLORS[color_idx];
+        Self {
+            id,
+            x,
+            y,
+            xvel,
+            yvel,
+            radius,
+            color,
         }
+    }
+
+    fn is_onscreen(&self) -> bool {
+        if self.x < -self.radius
+            || self.y < -self.radius
+            || self.x > screen_width() + self.radius
+            || self.y > screen_height() + self.radius
+        {
+            return false;
+        }
+        true
     }
 }
 
@@ -58,13 +96,14 @@ struct LaidOutTextInstruction {
     color: Color,
 }
 
-struct TextHelper<'a> {
+const DEBUG_TEXT_LAYOUT: bool = false;
+struct TextLayouter<'a> {
     instructions: Vec<TextInstruction>,
     hsizes: Vec<f32>,
     font: &'a Font,
 }
 
-impl<'a> TextHelper<'a> {
+impl<'a> TextLayouter<'a> {
     fn new(font: &'a Font) -> Self {
         Self {
             instructions: Vec::new(),
@@ -189,20 +228,6 @@ fn ch(color: u32) -> Color {
     let b = (color & 0xff) as u8;
     color_u8!(r, g, b, 255)
 }
-static LA_THEME_COLORS: LazyLock<Vec<Color>> = LazyLock::new(|| {
-    vec![
-        ch(0xea369e),
-        ch(0xea3e7a),
-        ch(0xfdf952),
-        ch(0xec6734),
-        ch(0xeb5943),
-        ch(0xeb4d59),
-        ch(0x68ded3),
-        ch(0x60cee6),
-        ch(0x58bff9),
-        ch(0x5fc697),
-    ]
-});
 
 fn mqrand() -> u32 {
     macroquad::rand::rand()
@@ -216,65 +241,10 @@ fn randf32() -> f32 {
     mqrand() as f32
 }
 
-fn random_la_theme_color() -> Color {
-    LA_THEME_COLORS[randusize() % LA_THEME_COLORS.len()]
-}
-
-struct BouncyBallState {
-    // We give them ids so that we can give them a rotation angle based on this
-    // identity. If we don't do that, and instead use their index in the vector
-    // to set rotation, then when balls leave that vector the ids change and the
-    // rotation angle jumps suddenly.
-    id: i32,
-    x: f32,
-    y: f32,
-    xvel: f32,
-    yvel: f32,
-    radius: f32,
-    color: Color,
-}
 fn frand() -> f32 {
     randf32() / (u32::MAX as f32)
 }
 
-impl BouncyBallState {
-    fn step(&mut self, delta: f32) {
-        self.x += delta * self.xvel;
-        self.y += delta * self.yvel;
-    }
-
-    fn draw(&self) {
-        draw_circle(self.x, self.y, self.radius, self.color);
-    }
-
-    fn random(id: i32, x: f32, y: f32) -> Self {
-        let xvel = 100.0 + screen_width() * (frand() - 0.5);
-        let yvel = 50.0 + 130.0 * (frand() - 0.5);
-        let radius = 15.0 + 30.0 * frand();
-        let color_idx = randusize() % LA_THEME_COLORS.len();
-        let color = LA_THEME_COLORS[color_idx];
-        Self {
-            id,
-            x,
-            y,
-            xvel,
-            yvel,
-            radius,
-            color,
-        }
-    }
-
-    fn is_onscreen(&self) -> bool {
-        if self.x < -self.radius
-            || self.y < -self.radius
-            || self.x > screen_width() + self.radius
-            || self.y > screen_height() + self.radius
-        {
-            return false;
-        }
-        true
-    }
-}
 const LIFE_PIXEL_SIZE: usize = 16;
 
 struct GameOfLifeState {
@@ -678,9 +648,6 @@ impl ScreenshotManager {
     }
 }
 
-// lol hi everyone watching this on thursday august 21, 2025 HI!
-const TOP_SECRET_POWERPOINT_SOURCE_CODE: &str = include_str!("main.rs");
-
 struct EguiState {
     num_source_code_windows: HashMap<i32, i32>,
     show_bg_color_selector: bool,
@@ -982,146 +949,6 @@ impl EditableTextBoxes {
     }
 }
 
-const FLASHLIGHT_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform mediump float iTime;
-uniform mediump float mouseX;
-uniform mediump float mouseY;
-uniform sampler2D Texture;
-
-void main() {
-    float distance = length(vec2(uv.x - mouseX, uv.y - mouseY));
-
-    vec4 texColor = texture2D(Texture, uv);
-    gl_FragColor = texColor * exp(-distance * 6.0);
-}
-"#;
-
-const RIPPLE_FRAGMENT_SHADER: &str = r#"#version 100
-precision highp float;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform mediump float iTime;
-uniform sampler2D Texture;
-
-void main() {
-    float distance = length(vec2(uv.x - 0.5, uv.y - 0.5));
-    vec2 rep_uv = uv + (uv - 0.5)*cos(distance*24.0 - iTime*4.0) * 0.03;
-    vec4 texColor = texture2D(Texture, rep_uv);
-
-    gl_FragColor = texColor; 
-}
-"#;
-
-const NOOP_VERTEX_SHADER: &str = r#"#version 100
-attribute vec3 position;
-attribute vec2 texcoord;
-attribute vec4 color0;
-
-varying highp vec2 uv;
-varying highp vec4 color;
-
-uniform mat4 GameModel;
-uniform mat4 Projection;
-uniform highp float iTime;
-
-void main() {
-    gl_Position = Projection * GameModel * vec4(position, 1.0);
-    color = color0 / 255.0;
-    uv = texcoord;
-}
-"#;
-
-const GRAYSCALE_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform sampler2D Texture;
-
-void main() {
-  vec4 texColor = texture2D(Texture, uv);
-
-  // grayscale with standard luminance weights
-  float gray = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
-  gl_FragColor = vec4(gray, gray, gray, texColor.a);
-}
-"#;
-
-const PIXELATE_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform sampler2D Texture;
-
-void main() {
-  float num_pixels_per_side = 100.0;
-  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
-
-  vec4 texColor = texture2D(Texture, representative_uv);
-  gl_FragColor = texColor;
-}
-"#;
-
-const PIXELATE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-const float PI = 3.1415926535897932384626433832795;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform sampler2D Texture;
-uniform mediump float effectElapsedFrac;
-
-void main() {
-  float num_pixels_per_side = 30.0 + 100.0 * (1.0 + sin(-PI * effectElapsedFrac));
-  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
-
-  vec4 texColor = texture2D(Texture, representative_uv);
-  gl_FragColor = texColor;
-}
-"#;
-
-const CROSSFADE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-const float PI = 3.1415926535897932384626433832795;
-
-const vec4 dissolveColor = vec4(1.0, 1.0, 1.0, 1.0);
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform sampler2D Texture;
-uniform mediump float effectElapsedFrac;
-
-void main() {
-  vec4 color = texture2D(Texture, uv);
-
-  vec2 center = vec2(0.5, 0.5);
-
-  float dist = distance(uv, center);
-
-  float fadeWidth = 1.0 + sin(-PI * effectElapsedFrac);
-
-  float transition = fadeWidth - smoothstep(0.0, fadeWidth, dist);
-
-  vec4 finalColor = mix(dissolveColor, color, transition);
-
-  gl_FragColor = finalColor;
-}
-"#;
-
 #[derive(Copy, Clone, Eq, PartialEq)]
 enum FullscreenEffect {
     Pixelate,
@@ -1348,6 +1175,7 @@ async fn main() {
     let mut last_frame_slide = 0;
     let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
     let heart = load_texture("./assets/heart-emoji.png").await.unwrap();
+    let mut timeleft = TimeLeftDisplay::new().await;
     let mut next_ball_id: i32 = 0;
 
     sounds.play_music(Sound1::Horror);
@@ -1379,6 +1207,9 @@ async fn main() {
             }
             if is_key_pressed(KeyCode::E) {
                 balls_enabled = !balls_enabled;
+            }
+            if is_key_pressed(KeyCode::P) {
+                timeleft.reset(current_time);
             }
             if is_key_pressed(KeyCode::C) {
                 sounds.play_effect_ex(Sound1::DunDunDun, 1.0);
@@ -1498,7 +1329,7 @@ async fn main() {
                 15.0,
                 BLUE,
             );
-            let mut t = TextHelper::new(&font);
+            let mut t = TextLayouter::new(&font);
             let mut should_draw_cubes = false;
             match slide_number {
                 n if n < 0 => {
@@ -1827,6 +1658,7 @@ async fn main() {
             t.draw();
 
             draw_slide_numbers(slide_number);
+            timeleft.draw(current_time);
             text_boxes.draw(slide_number, &sounds);
 
             if should_draw_cubes {
@@ -2106,4 +1938,239 @@ fn draw_slide_numbers(slide_number: i32) {
         40.0,
         color,
     );
+}
+
+fn pixelize(image: &mut Image, pixel_size: i32) {
+    let width = image.width() as i32;
+    let height = image.height() as i32;
+
+    for y in (0..height).step_by(pixel_size as usize) {
+        for x in (0..width).step_by(pixel_size as usize) {
+            let sample_idx = ((y * width + x) * 4) as usize;
+            if sample_idx + 3 < image.bytes.len() {
+                let r = image.bytes[sample_idx];
+                let g = image.bytes[sample_idx + 1];
+                let b = image.bytes[sample_idx + 2];
+                let a = image.bytes[sample_idx + 3];
+
+                for dy in 0..pixel_size {
+                    for dx in 0..pixel_size {
+                        let nx = x + dx;
+                        let ny = y + dy;
+
+                        if nx < width && ny < height {
+                            let idx = ((ny * width + nx) * 4) as usize;
+                            image.bytes[idx] = r;
+                            image.bytes[idx + 1] = g;
+                            image.bytes[idx + 2] = b;
+                            image.bytes[idx + 3] = a;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+const FLASHLIGHT_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform mediump float iTime;
+uniform mediump float mouseX;
+uniform mediump float mouseY;
+uniform sampler2D Texture;
+
+void main() {
+    float distance = length(vec2(uv.x - mouseX, uv.y - mouseY));
+
+    vec4 texColor = texture2D(Texture, uv);
+    gl_FragColor = texColor * exp(-distance * 6.0);
+}
+"#;
+
+const RIPPLE_FRAGMENT_SHADER: &str = r#"#version 100
+precision highp float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform mediump float iTime;
+uniform sampler2D Texture;
+
+void main() {
+    float distance = length(vec2(uv.x - 0.5, uv.y - 0.5));
+    vec2 rep_uv = uv + (uv - 0.5)*cos(distance*24.0 - iTime*4.0) * 0.03;
+    vec4 texColor = texture2D(Texture, rep_uv);
+
+    gl_FragColor = texColor; 
+}
+"#;
+
+const NOOP_VERTEX_SHADER: &str = r#"#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+
+varying highp vec2 uv;
+varying highp vec4 color;
+
+uniform mat4 GameModel;
+uniform mat4 Projection;
+uniform highp float iTime;
+
+void main() {
+    gl_Position = Projection * GameModel * vec4(position, 1.0);
+    color = color0 / 255.0;
+    uv = texcoord;
+}
+"#;
+
+const GRAYSCALE_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+
+void main() {
+  vec4 texColor = texture2D(Texture, uv);
+
+  // grayscale with standard luminance weights
+  float gray = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
+  gl_FragColor = vec4(gray, gray, gray, texColor.a);
+}
+"#;
+
+const PIXELATE_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+
+void main() {
+  float num_pixels_per_side = 100.0;
+  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
+
+  vec4 texColor = texture2D(Texture, representative_uv);
+  gl_FragColor = texColor;
+}
+"#;
+
+const PIXELATE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+const float PI = 3.1415926535897932384626433832795;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+uniform mediump float effectElapsedFrac;
+
+void main() {
+  float num_pixels_per_side = 30.0 + 100.0 * (1.0 + sin(-PI * effectElapsedFrac));
+  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
+
+  vec4 texColor = texture2D(Texture, representative_uv);
+  gl_FragColor = texColor;
+}
+"#;
+
+const CROSSFADE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+const float PI = 3.1415926535897932384626433832795;
+
+const vec4 dissolveColor = vec4(1.0, 1.0, 1.0, 1.0);
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+uniform mediump float effectElapsedFrac;
+
+void main() {
+  vec4 color = texture2D(Texture, uv);
+
+  vec2 center = vec2(0.5, 0.5);
+
+  float dist = distance(uv, center);
+
+  float fadeWidth = 1.0 + sin(-PI * effectElapsedFrac);
+
+  float transition = fadeWidth - smoothstep(0.0, fadeWidth, dist);
+
+  vec4 finalColor = mix(dissolveColor, color, transition);
+
+  gl_FragColor = finalColor;
+}
+"#;
+
+struct TimeLeftDisplay {
+    bar_bg: Texture2D,
+    bar_fg: Texture2D,
+    start_time: f64,
+}
+
+const PRESENTATION_LENGTH_IN_SECS: f32 = 1.0 * 60.0;
+
+impl TimeLeftDisplay {
+    async fn new() -> Self {
+        let bar_bg = load_texture("./assets/timerbar-bg.png").await.unwrap();
+        let bar_fg = load_texture("./assets/timerbar-fg.png").await.unwrap();
+
+        Self {
+            bar_bg,
+            bar_fg,
+            start_time: 0.0,
+        }
+    }
+
+    fn reset(&mut self, current_time: f64) {
+        self.start_time = current_time
+    }
+
+    fn draw(&self, current_time: f64) {
+        let elapsed_fraction =
+            ((current_time - self.start_time) as f32 / PRESENTATION_LENGTH_IN_SECS).clamp(0.0, 1.0);
+        let remaining_fraction = 1.0 - elapsed_fraction;
+
+        let (x, y, sizex, sizey) = (30.0, 30.0, 800.0, 40.0);
+
+        draw_texture_ex(
+            &self.bar_bg,
+            x,
+            y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(sizex, sizey)),
+                ..Default::default()
+            },
+        );
+
+        let fg_height = self.bar_fg.height();
+        let desired_width = self.bar_fg.width() * elapsed_fraction;
+        draw_texture_ex(
+            &self.bar_fg,
+            x,
+            y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(sizex * remaining_fraction, sizey)),
+                source: Some(Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: self.bar_fg.width() * remaining_fraction,
+                    h: fg_height,
+                }),
+                ..Default::default()
+            },
+        );
+    }
 }
