@@ -1327,6 +1327,7 @@ async fn main() {
     let mut text_boxes = EditableTextBoxes::new();
     let mut current_effect: Option<FullscreenEffect> = None;
     let mut slide_changer = SlideNumberManager::new(args.start_at_slide);
+    let mut cubes = CubesState::new();
     let mut last_frame_slide = 0;
     let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
     let heart = load_texture("./heart-emoji.png").await.unwrap();
@@ -1805,7 +1806,7 @@ async fn main() {
             text_boxes.draw(slide_number, &sounds);
 
             if should_draw_cubes {
-                draw_cubes(&ripple_material, current_time);
+                cubes.draw(&ripple_material, current_time);
             }
         }
         if !text_boxes.is_currently_editing() && is_key_pressed(KeyCode::Q) {
@@ -1880,53 +1881,87 @@ async fn main() {
     }
 }
 
-fn draw_cubes(material: &Material, current_time: f64) {
-    let ss = get_screen_data();
-    let texture = Texture2D::from_image(&ss);
+struct CubesState {
+    camera_x: f32,
+    camera_y: f32,
+    camera_z: f32,
+}
 
-    clear_background(BLANK);
-    set_camera(&Camera3D {
-        position: vec3(0.0, 1.0, 4.0),
-        up: vec3(0.0, 1.0, 0.0),
-        target: vec3(0.0, 0.0, 0.0),
-        ..Default::default()
-    });
-
-    gl_use_material(material);
-
-    for i in 0..10 {
-        for j in 0..10 {
-            for k in 0..4 {
-                let i = i as f32;
-                let j = j as f32;
-                let k = k as f32;
-
-                let spacing = 1.3;
-                let mut transform = glam::Mat4::from_translation(vec3(
-                    i * spacing - 6.0,
-                    j * spacing - 7.0,
-                    k * spacing - 10.0,
-                ));
-                transform = transform.mul_mat4(&glam::Mat4::from_rotation_x(
-                    current_time as f32 * (i * 5. + j).sin(),
-                ));
-                transform = transform.mul_mat4(&glam::Mat4::from_rotation_z(
-                    current_time as f32 * (k * 5. + j).cos(),
-                ));
-                material.set_uniform("GameModel", transform);
-                draw_cube(
-                    vec3(0.0, 0.0, 0.0),
-                    vec3(0.6, 0.6, 0.6),
-                    Some(&texture),
-                    // None,
-                    WHITE,
-                );
-            }
+impl CubesState {
+    fn new() -> Self {
+        Self {
+            camera_x: 0.0,
+            camera_y: 0.0,
+            camera_z: 4.0,
         }
     }
-    gl_use_default_material();
 
-    set_default_camera();
+    fn handle_keys(&mut self) {
+        let speed = 0.1;
+        if is_key_down(KeyCode::W) {
+            self.camera_z -= speed;
+        }
+        if is_key_down(KeyCode::S) {
+            self.camera_z += speed;
+        }
+        if is_key_down(KeyCode::A) {
+            self.camera_x -= speed;
+        }
+        if is_key_down(KeyCode::D) {
+            self.camera_x += speed;
+        }
+    }
+
+    fn draw(&mut self, material: &Material, current_time: f64) {
+        self.handle_keys();
+        let ss = get_screen_data();
+        let texture = Texture2D::from_image(&ss);
+
+        clear_background(BLANK);
+        set_camera(&Camera3D {
+            position: vec3(self.camera_x, self.camera_y, self.camera_z),
+            up: vec3(0.0, 1.0, 0.0),
+            target: vec3(0.0, 0.0, 0.0),
+            ..Default::default()
+        });
+
+        draw_cube(vec3(0.0, 0.0, 0.0), vec3(1.512, 0.945, 1.0), None, ORANGE);
+        gl_use_material(material);
+
+        for i in 0..10 {
+            for j in 0..10 {
+                for k in 0..4 {
+                    let i = i as f32;
+                    let j = j as f32;
+                    let k = k as f32;
+
+                    let spacing = 1.3;
+                    let mut transform = glam::Mat4::from_translation(vec3(
+                        i * spacing - 6.0,
+                        j * spacing - 7.0,
+                        k * spacing - 10.0,
+                    ));
+                    transform = transform.mul_mat4(&glam::Mat4::from_rotation_x(
+                        current_time as f32 * (i * 5. + j).sin(),
+                    ));
+                    transform = transform.mul_mat4(&glam::Mat4::from_rotation_z(
+                        current_time as f32 * (k * 5. + j).cos(),
+                    ));
+                    material.set_uniform("GameModel", transform);
+                    draw_cube(
+                        vec3(0.0, 0.0, 0.0),
+                        vec3(0.6, 0.6, 0.6),
+                        Some(&texture),
+                        // None,
+                        WHITE,
+                    );
+                }
+            }
+        }
+        gl_use_default_material();
+
+        set_default_camera();
+    }
 }
 
 fn draw_mspp_title() {
