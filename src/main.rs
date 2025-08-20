@@ -223,6 +223,11 @@ fn random_la_theme_color() -> Color {
 }
 
 struct BouncyBallState {
+    // We give them ids so that we can give them a rotation angle based on this
+    // identity. If we don't do that, and instead use their index in the vector
+    // to set rotation, then when balls leave that vector the ids change and the
+    // rotation angle jumps suddenly.
+    id: i32,
     x: f32,
     y: f32,
     xvel: f32,
@@ -244,13 +249,14 @@ impl BouncyBallState {
         draw_circle(self.x, self.y, self.radius, self.color);
     }
 
-    fn random(x: f32, y: f32) -> Self {
+    fn random(id: i32, x: f32, y: f32) -> Self {
         let xvel = 100.0 + screen_width() * (frand() - 0.5);
         let yvel = 50.0 + 130.0 * (frand() - 0.5);
         let radius = 15.0 + 30.0 * frand();
         let color_idx = randusize() % LA_THEME_COLORS.len();
         let color = LA_THEME_COLORS[color_idx];
         Self {
+            id,
             x,
             y,
             xvel,
@@ -1325,6 +1331,8 @@ async fn main() {
     let mut slide_changer = SlideNumberManager::new(args.start_at_slide);
     let mut last_frame_slide = 0;
     let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
+    let heart = load_texture("./heart-emoji.png").await.unwrap();
+    let mut next_ball_id: i32 = 0;
 
     sounds.play_music(Sound1::Horror);
 
@@ -1418,7 +1426,8 @@ async fn main() {
                 bouncy_balls
                     .entry(slide_number)
                     .or_default()
-                    .push(BouncyBallState::random(mouse_x, mouse_y));
+                    .push(BouncyBallState::random(next_ball_id, mouse_x, mouse_y));
+                next_ball_id += 1;
             }
         } else if is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Enter) {
             text_boxes.currently_editing = None;
@@ -1757,7 +1766,28 @@ async fn main() {
                     i -= 1;
                     let ball = &mut balls[i];
                     ball.step(delta);
-                    ball.draw();
+
+                    if slide_number == 36 {
+                        draw_texture_ex(
+                            &heart,
+                            ball.x,
+                            ball.y,
+                            WHITE,
+                            DrawTextureParams {
+                                dest_size: Some(vec2(ball.radius, ball.radius)),
+
+                                // mod by 1000 in case we get to 10s of k's of
+                                // balls, and the trig functions don't deal with
+                                // ranges up there correctly.
+                                rotation: (ball.id % 1000) as f32
+                                    + current_time as f32 * ((ball.id % 2) * 2 - 1) as f32,
+                                // rotation: current_time as f32 * ((i % 2) * 2 - 1) as f32 * 0.05                                    + i as f32,
+                                ..Default::default()
+                            },
+                        );
+                    } else {
+                        ball.draw();
+                    }
 
                     if !ball.is_onscreen() {
                         balls.swap_remove(i);
