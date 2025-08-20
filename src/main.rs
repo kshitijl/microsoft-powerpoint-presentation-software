@@ -366,7 +366,13 @@ impl GameOfLifeState {
         }
 
         if self.paused {
-            draw_text("LIFE IS ON PAUSE", 500., 100., 100., ORANGE);
+            TextBox {
+                pos: vec2(500.0, 130.0),
+                text: "LIFE IS ON PAUSE".to_string(),
+                color: ORANGE,
+                font_size: 100.0,
+            }
+            .draw(None);
         }
     }
 }
@@ -1127,6 +1133,10 @@ struct Args {
     #[arg(short, long, default_value = "1")]
     start_at_slide: i32,
 
+    /// Presentation length, in seconds
+    #[arg(short, long, default_value = "300")]
+    presentation_length_in_secs: u32,
+
     /// Windowed mode instead of fullscreen
     #[arg(short, long)]
     windowed: bool,
@@ -1175,7 +1185,7 @@ async fn main() {
     let mut last_frame_slide = 0;
     let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
     let heart = load_texture("./assets/heart-emoji.png").await.unwrap();
-    let mut timeleft = TimeLeftDisplay::new().await;
+    let mut timeleft = TimeLeftDisplay::new(args.presentation_length_in_secs).await;
     let mut next_ball_id: i32 = 0;
 
     sounds.play_music(Sound1::Horror);
@@ -2104,14 +2114,14 @@ struct TimeLeftDisplay {
     bar_bg: Texture2D,
     bar_fg: Texture2D,
     start_time: f64,
+    presentation_length_in_secs: f32,
 }
 
-const PRESENTATION_LENGTH_IN_SECS: f32 = 25.0;
 const TIMES_UP_DISPLAY_SECS: i32 = 5;
 const FLASH_FOR_THE_LAST_SECS: i32 = 20;
 
 impl TimeLeftDisplay {
-    async fn new() -> Self {
+    async fn new(presentation_length_in_secs: u32) -> Self {
         let bar_bg = load_texture("./assets/timerbar-bg.png").await.unwrap();
         let bar_fg = load_texture("./assets/timerbar-fg.png").await.unwrap();
 
@@ -2119,6 +2129,7 @@ impl TimeLeftDisplay {
             bar_bg,
             bar_fg,
             start_time: 0.0,
+            presentation_length_in_secs: presentation_length_in_secs as _,
         }
     }
 
@@ -2127,17 +2138,18 @@ impl TimeLeftDisplay {
     }
 
     fn draw(&self, current_time: f64) {
-        let elapsed_fraction =
-            ((current_time - self.start_time) as f32 / PRESENTATION_LENGTH_IN_SECS).clamp(0.0, 1.0);
+        let elapsed_fraction = ((current_time - self.start_time) as f32
+            / self.presentation_length_in_secs)
+            .clamp(0.0, 1.0);
         let remaining_fraction = 1.0 - elapsed_fraction;
 
         let elapsed_secs = (current_time - self.start_time).floor() as i32;
-        let remaining_secs = i32::max(0, PRESENTATION_LENGTH_IN_SECS as i32 - elapsed_secs);
+        let remaining_secs = i32::max(0, self.presentation_length_in_secs as i32 - elapsed_secs);
         let remaining_mins = remaining_secs / 60;
 
         let sizex = screen_width() / 4.0;
         let x = screen_width() / 2.0 - sizex / 2.0;
-        let (y, sizey) = (30.0, 40.0);
+        let (y, sizey) = (42.0, 40.0);
 
         draw_texture_ex(
             &self.bar_bg,
@@ -2174,14 +2186,17 @@ impl TimeLeftDisplay {
         }
 
         let should_flash_text =
-            remaining_secs < FLASH_FOR_THE_LAST_SECS && remaining_secs >= TIMES_UP_DISPLAY_SECS;
+            (TIMES_UP_DISPLAY_SECS..FLASH_FOR_THE_LAST_SECS).contains(&remaining_secs);
         let should_display_text = !should_flash_text || current_time.fract() > 0.5;
 
         if should_display_text {
-            let time_left_text = if remaining_secs >= TIMES_UP_DISPLAY_SECS {
-                format!("{:02}:{:02}", remaining_mins, remaining_secs % 60)
-            } else {
-                "TIME'S UP!".to_string()
+            let (time_left_text, time_left_color) = match remaining_secs {
+                n if n < TIMES_UP_DISPLAY_SECS => ("TIME'S UP!".to_string(), RED),
+                n if (55..=65).contains(&n) => ("ONE MINUTE!".to_string(), YELLOW),
+                _otherwise => {
+                    let text = format!("{:02}:{:02}", remaining_mins, remaining_secs % 60);
+                    (text, WHITE)
+                }
             };
             let time_left_font_size = 30.0;
 
@@ -2192,7 +2207,7 @@ impl TimeLeftDisplay {
                 x + sizex * remaining_fraction + 10.0,
                 y + (sizey / 2.0) + (dimensions.height / 2.0),
                 time_left_font_size,
-                WHITE,
+                time_left_color,
             );
         }
     }
