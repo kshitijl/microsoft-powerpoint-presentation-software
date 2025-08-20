@@ -1897,7 +1897,7 @@ impl CubesState {
     }
 
     fn handle_keys(&mut self) {
-        let speed = 0.1;
+        let speed = 0.03;
         if is_key_down(KeyCode::W) {
             self.camera_z -= speed;
         }
