@@ -1662,6 +1662,8 @@ async fn main() {
                 }
 
                 30 => {
+                    t.h0("BUT HOW DOES IT REALLY WORK?");
+                    t.h1("BEHIND THE SCENES?");
                     should_draw_cubes = true;
                 }
 
@@ -1925,7 +1927,12 @@ impl CubesState {
             ..Default::default()
         });
 
-        draw_cube(vec3(0.0, 0.0, 0.0), vec3(1.512, 0.945, 1.0), None, ORANGE);
+        draw_cube(
+            vec3(0.0, 0.0, 0.0),
+            vec3(1.512, 0.945, 1.0),
+            Some(&texture),
+            WHITE,
+        );
         gl_use_material(material);
 
         for i in 0..10 {
