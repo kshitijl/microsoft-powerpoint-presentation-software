@@ -870,7 +870,7 @@ impl EditableTextBoxes {
         Self {
             overlay_by_slide: HashMap::new(),
             currently_editing: None,
-            default_texts: vec!["WAHOO!!", "MISROSOFT", "oops", "hi lol"]
+            default_texts: ["WAHOO!!", "MISROSOFT", "oops", "hi lol"]
                 .iter()
                 .map(|x| x.to_string())
                 .collect(),
@@ -1690,7 +1690,7 @@ async fn main() {
 
                     if slide_changed {
                         sounds.play_music(Sound1::IChooseYou);
-                        text_boxes.default_texts = vec![
+                        text_boxes.default_texts = [
                             "THANK YOU",
                             "THX!! FOR WATCHING",
                             "thankS dfor coming to my PRESENTATION",
@@ -1970,13 +1970,12 @@ impl CubesState {
         );
 
         let we_have_screenshots_for: Vec<i32> =
-            screenshots.shots_by_slide.keys().map(|x| *x).collect();
+            screenshots.shots_by_slide.keys().copied().collect();
 
         #[derive(Copy, Clone)]
-        struct CubeInstruction<'a, 'b> {
+        struct CubeInstruction<'a> {
             transform: glam::Mat4,
             texture: &'a Texture2D,
-            material: &'b Material,
         }
         // Group geometry by material so we don't change material 1000 times.
         // It's fine in practice but nice to get this little detail right.
@@ -2010,18 +2009,13 @@ impl CubesState {
                         current_time as f32 * (k * 5. + j).cos(),
                     ));
 
-                    instructions[material_idx].push(CubeInstruction {
-                        transform,
-                        texture,
-                        material: materials[material_idx],
-                    });
+                    instructions[material_idx].push(CubeInstruction { transform, texture });
                 }
             }
         }
 
-        for (_material_idx, instructions) in instructions.iter().enumerate() {
-            // let material = materials[material_idx];
-            let material = instructions[0].material;
+        for (material_idx, instructions) in instructions.iter().enumerate() {
+            let material = materials[material_idx];
             gl_use_material(material);
             set_all_shared_uniforms(material, &glam::Mat4::IDENTITY, current_time);
             // TODO also use transition materials and modulate the effectElapsedFrac as frac of current_time
