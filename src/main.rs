@@ -437,19 +437,19 @@ static ALL_SOUNDS: &[Sound1] = &[
 impl Sound1 {
     fn filename(&self) -> &str {
         match self {
-            Sound1::Alert => "./alert.wav",
-            Sound1::Bye => "./goodbye.wav",
-            Sound1::CoolTheme => "./cool-theme.wav",
-            Sound1::DunDunDun => "./dun-dun-dun.wav",
-            Sound1::Horror => "./horror.wav",
-            Sound1::HoustonProblem => "./houston-problem.wav",
-            Sound1::IChooseYou => "./project-pat-i-choose-you.wav",
-            Sound1::Laser => "./laser.wav",
-            Sound1::Bubbles => "./bubbles.wav",
-            Sound1::SickTheme => "./sick-theme.wav",
-            Sound1::ThatsMyFavorite => "./thats-my-favorite.wav",
-            Sound1::WhatsYourFavoriteAminal => "./whats-your-favorite-aminal.wav",
-            Sound1::Wii => "./wii.wav",
+            Sound1::Alert => "./assets/alert.wav",
+            Sound1::Bye => "./assets/goodbye.wav",
+            Sound1::CoolTheme => "./assets/cool-theme.wav",
+            Sound1::DunDunDun => "./assets/dun-dun-dun.wav",
+            Sound1::Horror => "./assets/horror.wav",
+            Sound1::HoustonProblem => "./assets/houston-problem.wav",
+            Sound1::IChooseYou => "./assets/project-pat-i-choose-you.wav",
+            Sound1::Laser => "./assets/laser.wav",
+            Sound1::Bubbles => "./assets/bubbles.wav",
+            Sound1::SickTheme => "./assets/sick-theme.wav",
+            Sound1::ThatsMyFavorite => "./assets/thats-my-favorite.wav",
+            Sound1::WhatsYourFavoriteAminal => "./assets/whats-your-favorite-aminal.wav",
+            Sound1::Wii => "./assets/wii.wav",
         }
     }
 }
@@ -1315,7 +1315,9 @@ async fn main() {
     }
     macroquad::rand::srand(100);
 
-    let font = load_ttf_font("./CourierPrime-Regular.ttf").await.unwrap();
+    let font = load_ttf_font("./assets/CourierPrime-Regular.ttf")
+        .await
+        .unwrap();
     let mut sounds: SoundManager = SoundManager::new().await;
     if args.muted {
         sounds.muted = true;
@@ -1345,7 +1347,7 @@ async fn main() {
     let mut cubes = CubesState::new();
     let mut last_frame_slide = 0;
     let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
-    let heart = load_texture("./heart-emoji.png").await.unwrap();
+    let heart = load_texture("./assets/heart-emoji.png").await.unwrap();
     let mut next_ball_id: i32 = 0;
 
     sounds.play_music(Sound1::Horror);
