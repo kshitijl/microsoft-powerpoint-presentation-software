@@ -1357,7 +1357,7 @@ async fn main() {
             if is_key_pressed(KeyCode::Left) {
                 slide_changer.goto_slide(slide_number - 1, &sounds);
             }
-            if is_key_pressed(KeyCode::A) {
+            if is_key_pressed(KeyCode::E) {
                 balls_enabled = !balls_enabled;
             }
             if is_key_pressed(KeyCode::C) {
@@ -1805,10 +1805,10 @@ async fn main() {
             text_boxes.draw(slide_number, &sounds);
 
             if should_draw_cubes {
-                draw_cubes(&grayscale_material, current_time);
+                draw_cubes(&ripple_material, current_time);
             }
         }
-        if !text_boxes.is_currently_editing() && is_key_pressed(KeyCode::S) {
+        if !text_boxes.is_currently_editing() && is_key_pressed(KeyCode::Q) {
             if saved_ss.is_none() {
                 saved_ss = Some(get_screen_data());
                 sounds.play_music(Sound1::CoolTheme);
@@ -1880,34 +1880,48 @@ async fn main() {
     }
 }
 
-fn draw_cubes(grayscale_material: &Material, current_time: f64) {
+fn draw_cubes(material: &Material, current_time: f64) {
+    let ss = get_screen_data();
+    let texture = Texture2D::from_image(&ss);
+
+    clear_background(BLANK);
     set_camera(&Camera3D {
         position: vec3(0.0, 1.0, 4.0),
         up: vec3(0.0, 1.0, 0.0),
         target: vec3(0.0, 0.0, 0.0),
         ..Default::default()
     });
-    let ss = get_screen_data();
-    let texture = Texture2D::from_image(&ss);
 
-    gl_use_material(grayscale_material);
+    gl_use_material(material);
 
     for i in 0..10 {
         for j in 0..10 {
-            let i = i as f32;
-            let j = j as f32;
-            let mut transform = glam::Mat4::from_translation(vec3(i - 5.0, j - 5.0, 0.0));
-            transform = transform.mul_mat4(&glam::Mat4::from_rotation_x(
-                current_time as f32 * (i * 5. + j) / 10.,
-            ));
-            grayscale_material.set_uniform("GameModel", transform);
-            draw_cube(
-                vec3(0.0, 0.0, 0.0),
-                vec3(0.7, 0.7, 0.7),
-                Some(&texture),
-                // None,
-                WHITE,
-            );
+            for k in 0..4 {
+                let i = i as f32;
+                let j = j as f32;
+                let k = k as f32;
+
+                let spacing = 1.3;
+                let mut transform = glam::Mat4::from_translation(vec3(
+                    i * spacing - 6.0,
+                    j * spacing - 7.0,
+                    k * spacing - 10.0,
+                ));
+                transform = transform.mul_mat4(&glam::Mat4::from_rotation_x(
+                    current_time as f32 * (i * 5. + j).sin(),
+                ));
+                transform = transform.mul_mat4(&glam::Mat4::from_rotation_z(
+                    current_time as f32 * (k * 5. + j).cos(),
+                ));
+                material.set_uniform("GameModel", transform);
+                draw_cube(
+                    vec3(0.0, 0.0, 0.0),
+                    vec3(0.6, 0.6, 0.6),
+                    Some(&texture),
+                    // None,
+                    WHITE,
+                );
+            }
         }
     }
     gl_use_default_material();
