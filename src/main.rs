@@ -8,8 +8,6 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
-on the slide with meghna's name on it, allow pressing a button to put in a bunch
-of wedding pics, and pressing mouse button now shoots out hearts.
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
