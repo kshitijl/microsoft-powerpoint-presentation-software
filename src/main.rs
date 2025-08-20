@@ -1977,7 +1977,8 @@ impl CubesState {
             transform: glam::Mat4,
             texture: &'a Texture2D,
         }
-
+        // Group geometry by material so we don't change material 1000 times.
+        // It's fine in practice but nice to get this little detail right.
         let mut instructions: Vec<Vec<CubeInstruction>> = vec![Vec::new(); materials.len()];
         for i in 0..10 {
             for j in 0..10 {
