@@ -828,6 +828,8 @@ impl TextBox {
         );
         let (mx, my) = mouse_position();
 
+        // TODO try to do proper click detection rather than just mouse button
+        // down on this one. when shooting balls this becomes a problem.
         mx > x1 && mx < x2 && my > y1 && my < y2 && is_mouse_button_down(MouseButton::Left)
     }
 }
@@ -1832,6 +1834,8 @@ async fn main() {
                     &grayscale_material,
                     &pixelate_material,
                     &flashlight_material,
+                    &pixelate_transition_material,
+                    &crossfade_transition_material,
                 ];
                 cubes.draw(&materials, &screenshots, current_time);
             }
@@ -1980,16 +1984,17 @@ impl CubesState {
         // Group geometry by material so we don't change material 1000 times.
         // It's fine in practice but nice to get this little detail right.
         let mut instructions: Vec<Vec<CubeInstruction>> = vec![Vec::new(); materials.len()];
+
+        let mut screenshot_idx = 0;
+        let mut material_idx = 0;
         for i in 0..10 {
             for j in 0..10 {
                 for k in 0..10 {
-                    let screenshot_idx = we_have_screenshots_for
-                        [(i * 10 + j * 10 + k) % we_have_screenshots_for.len()];
-                    let material_idx = (i + j + k) % materials.len();
+                    let which_slide = we_have_screenshots_for[screenshot_idx];
 
                     let texture = screenshots
                         .shots_by_slide
-                        .get(&screenshot_idx)
+                        .get(&which_slide)
                         .unwrap()
                         .current_texture();
 
@@ -2010,6 +2015,9 @@ impl CubesState {
                     ));
 
                     instructions[material_idx].push(CubeInstruction { transform, texture });
+
+                    screenshot_idx = (screenshot_idx + 1) % we_have_screenshots_for.len();
+                    material_idx = (material_idx + 1) % materials.len();
                 }
             }
         }
@@ -2018,7 +2026,7 @@ impl CubesState {
             let material = materials[material_idx];
             gl_use_material(material);
             set_all_shared_uniforms(material, &glam::Mat4::IDENTITY, current_time);
-            // TODO also use transition materials and modulate the effectElapsedFrac as frac of current_time
+            material.set_uniform("effectElapsedFrac", current_time.fract() as f32);
             for instruction in instructions {
                 material.set_uniform("GameModel", instruction.transform);
                 draw_cube(
