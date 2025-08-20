@@ -8,9 +8,8 @@ use std::sync::LazyLock;
 const DEBUG_TEXT_LAYOUT: bool = false;
 
 /*
-implement crossfade transition effect: https://godotshaders.com/shader/particle-star/
-
-use the wii music for something at some point https://www.youtube.com/watch?v=Twi92KYddW4
+on the slide with meghna's name on it, allow pressing a button to put in a bunch
+of wedding pics, and pressing mouse button now shoots out hearts.
 */
 
 fn pixelize(image: &mut Image, pixel_size: i32) {
@@ -207,8 +206,20 @@ static LA_THEME_COLORS: LazyLock<Vec<Color>> = LazyLock::new(|| {
     ]
 });
 
+fn mqrand() -> u32 {
+    macroquad::rand::rand()
+}
+
+fn randusize() -> usize {
+    mqrand() as usize
+}
+
+fn randf32() -> f32 {
+    mqrand() as f32
+}
+
 fn random_la_theme_color() -> Color {
-    LA_THEME_COLORS[macroquad::rand::rand() as usize % LA_THEME_COLORS.len()]
+    LA_THEME_COLORS[randusize() % LA_THEME_COLORS.len()]
 }
 
 struct BouncyBallState {
@@ -220,7 +231,7 @@ struct BouncyBallState {
     color: Color,
 }
 fn frand() -> f32 {
-    (macroquad::rand::rand() as f32) / (u32::MAX as f32)
+    randf32() / (u32::MAX as f32)
 }
 
 impl BouncyBallState {
@@ -237,7 +248,7 @@ impl BouncyBallState {
         let xvel = 100.0 + screen_width() * (frand() - 0.5);
         let yvel = 50.0 + 130.0 * (frand() - 0.5);
         let radius = 15.0 + 30.0 * frand();
-        let color_idx = macroquad::rand::rand() as usize % LA_THEME_COLORS.len();
+        let color_idx = randusize() % LA_THEME_COLORS.len();
         let color = LA_THEME_COLORS[color_idx];
         Self {
             x,
@@ -278,7 +289,7 @@ impl GameOfLifeState {
         let current_idx = 0;
         for x in 0..xsize {
             for y in 0..ysize {
-                if macroquad::rand::rand() % 5 == 0 {
+                if mqrand() % 5 == 0 {
                     boards[current_idx][x + y * xsize] = true;
                 }
             }
@@ -394,11 +405,13 @@ enum Sound1 {
     DunDunDun,
     Horror,
     HoustonProblem,
+    IChooseYou,
     Laser,
     Bubbles,
     SickTheme,
     ThatsMyFavorite,
     WhatsYourFavoriteAminal,
+    Wii,
 }
 
 static ALL_SOUNDS: &[Sound1] = &[
@@ -408,11 +421,13 @@ static ALL_SOUNDS: &[Sound1] = &[
     Sound1::DunDunDun,
     Sound1::Horror,
     Sound1::HoustonProblem,
+    Sound1::IChooseYou,
     Sound1::Laser,
     Sound1::Bubbles,
     Sound1::SickTheme,
     Sound1::ThatsMyFavorite,
     Sound1::WhatsYourFavoriteAminal,
+    Sound1::Wii,
 ];
 
 impl Sound1 {
@@ -424,11 +439,13 @@ impl Sound1 {
             Sound1::DunDunDun => "./dun-dun-dun.wav",
             Sound1::Horror => "./horror.wav",
             Sound1::HoustonProblem => "./houston-problem.wav",
+            Sound1::IChooseYou => "./project-pat-i-choose-you.wav",
             Sound1::Laser => "./laser.wav",
             Sound1::Bubbles => "./bubbles.wav",
             Sound1::SickTheme => "./sick-theme.wav",
             Sound1::ThatsMyFavorite => "./thats-my-favorite.wav",
             Sound1::WhatsYourFavoriteAminal => "./whats-your-favorite-aminal.wav",
+            Sound1::Wii => "./wii.wav",
         }
     }
 }
@@ -825,20 +842,27 @@ struct EditTarget {
     box_number: usize,
 }
 
-struct OverlayState {
+struct EditableTextBoxes {
     overlay_by_slide: HashMap<i32, SlideOverlay>,
     currently_editing: Option<EditTarget>,
+    default_texts: Vec<String>,
+    next_default_text_idx: usize,
 }
 
 fn is_printable(ch: char) -> bool {
     ch.is_alphabetic() || ch.is_numeric() || ch.is_ascii_punctuation() || ch == ' '
 }
 
-impl OverlayState {
+impl EditableTextBoxes {
     fn new() -> Self {
         Self {
             overlay_by_slide: HashMap::new(),
             currently_editing: None,
+            default_texts: vec!["WAHOO!!", "MISROSOFT", "oops", "hi lol"]
+                .iter()
+                .map(|x| x.to_string())
+                .collect(),
+            next_default_text_idx: 0,
         }
     }
 
@@ -852,11 +876,13 @@ impl OverlayState {
             has_not_been_edited_yet: true,
             b: TextBox {
                 pos,
-                text: "WAHOO!!".to_string(),
+                text: self.default_texts[self.next_default_text_idx % self.default_texts.len()]
+                    .clone(),
                 color: random_la_theme_color(),
                 font_size: 60.0,
             },
         });
+        self.next_default_text_idx += 1;
 
         self.currently_editing = Some(EditTarget {
             slide_number,
@@ -1146,6 +1172,7 @@ struct SlideNumberManager {
 }
 
 const TOTAL_TRANSITION_TIME_IN_SECS: f64 = 0.5;
+const THANK_YOU_SLIDES_START: i32 = 31;
 impl SlideNumberManager {
     fn new(start_at_slide: i32) -> Self {
         Self {
@@ -1176,7 +1203,7 @@ impl SlideNumberManager {
     fn goto_slide(&mut self, target: i32, sounds: &SoundManager) {
         match self.state {
             SlideState::OnSlide(current) => {
-                if target <= 21 {
+                if target <= 21 || target >= THANK_YOU_SLIDES_START {
                     self.state = SlideState::OnSlide(target)
                 } else {
                     sounds.play_effect_ex(Sound1::Bubbles, 1.0);
@@ -1293,11 +1320,10 @@ async fn main() {
     let mut egui_stuff = EguiState::new();
     let mut bg_color: HashMap<i32, Color> = HashMap::new();
     let mut balls_enabled = true;
-    let mut overlay = OverlayState::new();
+    let mut text_boxes = EditableTextBoxes::new();
     let mut current_effect: Option<FullscreenEffect> = None;
     let mut slide_changer = SlideNumberManager::new(args.start_at_slide);
     let mut last_frame_slide = 0;
-
     let mut current_render_target = render_target(screen_width() as u32, screen_height() as u32);
 
     sounds.play_music(Sound1::Horror);
@@ -1313,7 +1339,7 @@ async fn main() {
         let slide_changed = slide_number != last_frame_slide;
         last_frame_slide = slide_number;
 
-        if !overlay.is_currently_editing() {
+        if !text_boxes.is_currently_editing() {
             if is_key_pressed(KeyCode::Escape) {
                 return;
             }
@@ -1372,10 +1398,10 @@ async fn main() {
                 }
             }
 
-            if is_key_pressed(KeyCode::I) {
+            if is_key_pressed(KeyCode::I) || is_mouse_button_pressed(MouseButton::Right) {
                 sounds.play_effect_ex(Sound1::Alert, 1.0);
                 let (x, y) = mouse_position();
-                overlay.start_text_box(slide_number, vec2(x, y));
+                text_boxes.start_text_box(slide_number, vec2(x, y));
 
                 while get_char_pressed().is_some() {
                     // consume the I that was just pressed
@@ -1395,10 +1421,10 @@ async fn main() {
                     .push(BouncyBallState::random(mouse_x, mouse_y));
             }
         } else if is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Enter) {
-            overlay.currently_editing = None;
+            text_boxes.currently_editing = None;
         } else {
             while let Some(ch) = get_char_pressed() {
-                overlay.user_typed(ch);
+                text_boxes.user_typed(ch);
             }
         }
 
@@ -1446,6 +1472,7 @@ async fn main() {
                 BLUE,
             );
             let mut t = TextHelper::new(&font);
+            let mut should_draw_cubes = false;
             match slide_number {
                 n if n < 0 => {
                     t.h3("haha lol nothing to see here");
@@ -1540,7 +1567,7 @@ async fn main() {
                     );
 
                     game_of_life.set(gol_x, gol_y);
-                    if !overlay.is_currently_editing() && is_key_pressed(KeyCode::Space) {
+                    if !text_boxes.is_currently_editing() && is_key_pressed(KeyCode::Space) {
                         game_of_life.toggle_paused();
                     }
                 }
@@ -1571,7 +1598,11 @@ async fn main() {
                     t.h3("hmm ok that was a lot of slides");
                 }
                 27 => {
-                    if !overlay.is_currently_editing() {
+                    if slide_changed {
+                        sounds.play_music(Sound1::Wii);
+                    }
+
+                    if !text_boxes.is_currently_editing() {
                         let scale = 1.5;
                         if is_key_down(KeyCode::Up) {
                             screenshots.y_offset -= 7.0;
@@ -1623,8 +1654,75 @@ async fn main() {
                 }
 
                 30 => {
-                    draw_cubes(&grayscale_material, current_time);
+                    should_draw_cubes = true;
                 }
+
+                31 => {
+                    assert!(slide_number == THANK_YOU_SLIDES_START);
+                    t.h0("THANK YOU");
+
+                    if slide_changed {
+                        sounds.play_music(Sound1::IChooseYou);
+                        text_boxes.default_texts = vec![
+                            "THANK YOU",
+                            "THX!! FOR WATCHING",
+                            "thankS dfor coming to my PRESENTATION",
+                            "miSCROSFot",
+                            "AUDIENCE THANK",
+                            "poeter pants sofware",
+                            "THANK AUDIENCE",
+                        ]
+                        .iter()
+                        .map(|x| x.to_string())
+                        .collect();
+                    }
+                }
+
+                32 => {
+                    t.h0("THANK YOU");
+                    t.h2("Michael Yang F1'25");
+                }
+
+                33 => {
+                    t.h0("THANK YOU");
+                    t.h2("Benji Welner S2'25");
+                    t.h2("Michael Yang F1'25");
+                }
+
+                34 => {
+                    t.h0("THANK YOU");
+                    t.h2("Joachim Pfefferkorn SP1'24");
+                    t.h2("Benji Welner S2'25");
+                    t.h2("Michael Yang F1'25");
+                }
+
+                35 => {
+                    t.h0("THANK YOU");
+                    t.h2("Joseph Abrahamson F2'25");
+                    t.h2("Joachim Pfefferkorn SP1'24");
+                    t.h2("Benji Welner S2'25");
+                    t.h2("Michael Yang F1'25");
+                }
+
+                36 => {
+                    t.h0("THANK YOU");
+                    t.h2("Meghna Dholakia F2'19");
+                    t.h2("Joseph Abrahamson F2'25");
+                    t.h2("Joachim Pfefferkorn SP1'24");
+                    t.h2("Benji Welner S2'25");
+                    t.h2("Michael Yang F1'25");
+                }
+
+                37 => {
+                    t.h0("THANK YOU");
+                    t.h4("whoever came up with the idea of working at the edge of one's abilities");
+                    t.h2("Meghna Dholakia F2'19");
+                    t.h2("Joseph Abrahamson F2'25");
+                    t.h2("Joachim Pfefferkorn SP1'24");
+                    t.h2("Benji Welner S2'25");
+                    t.h2("Michael Yang F1'25");
+                }
+
                 _otherwise => {
                     // nothing to see here
                 }
@@ -1635,7 +1733,7 @@ async fn main() {
             if egui_stuff
                 .num_source_code_windows
                 .contains_key(&slide_number)
-                && !overlay.is_currently_editing()
+                && !text_boxes.is_currently_editing()
             {
                 if is_key_pressed(KeyCode::Equal) {
                     egui_stuff.source_code_font_size += 4.;
@@ -1663,7 +1761,10 @@ async fn main() {
 
                     if !ball.is_onscreen() {
                         balls.swap_remove(i);
-                        sounds.play_effect(Sound1::Bye);
+
+                        if mqrand() % 20 == 0 {
+                            sounds.play_effect(Sound1::Bye);
+                        }
                     }
                 }
             }
@@ -1673,9 +1774,13 @@ async fn main() {
             t.draw();
 
             draw_slide_numbers(slide_number);
-            overlay.draw(slide_number, &sounds);
+            text_boxes.draw(slide_number, &sounds);
+
+            if should_draw_cubes {
+                draw_cubes(&grayscale_material, current_time);
+            }
         }
-        if !overlay.is_currently_editing() && is_key_pressed(KeyCode::S) {
+        if !text_boxes.is_currently_editing() && is_key_pressed(KeyCode::S) {
             if saved_ss.is_none() {
                 saved_ss = Some(get_screen_data());
                 sounds.play_music(Sound1::CoolTheme);
