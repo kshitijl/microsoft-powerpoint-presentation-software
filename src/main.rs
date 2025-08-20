@@ -1185,7 +1185,7 @@ struct SlideNumberManager {
 
 const FIRST_THANK_YOU_SLIDE: i32 = 31;
 const BTS_3D_SLIDE: i32 = 30;
-const MEGHNA_SLIDE: i32 = 36;
+const MEGHNA_SLIDE: i32 = 37;
 const GAME_OF_LIFE_SLIDE: i32 = 19;
 const RECAP_SLIDE: i32 = 27;
 
@@ -1731,10 +1731,9 @@ async fn main() {
                     t.h2("Michael Yang F1'25");
                 }
 
-                36 => {
-                    assert!(slide_number == MEGHNA_SLIDE);
+                37 => {
                     t.h0("THANK YOU");
-                    t.h2("MY WIFE Meghna Dholakia F2'19 WIFE MY");
+                    t.h4("whoever came up with the idea of working at the edge of one's abilities");
                     t.h2("Joseph Abrahamson F2'25");
                     t.h2("Joachim Pfefferkorn SP1'24");
                     t.h2("Benji Welner S2'25");
@@ -1742,9 +1741,10 @@ async fn main() {
                 }
 
                 37 => {
+                    assert!(slide_number == MEGHNA_SLIDE);
                     t.h0("THANK YOU");
+                    t.h2("MY WIFE Meghna Dholakia F2'19 WIFE MY");
                     t.h4("whoever came up with the idea of working at the edge of one's abilities");
-                    t.h2("Meghna Dholakia F2'19");
                     t.h2("Joseph Abrahamson F2'25");
                     t.h2("Joachim Pfefferkorn SP1'24");
                     t.h2("Benji Welner S2'25");
@@ -1873,15 +1873,7 @@ async fn main() {
 
             gl_use_material(material);
 
-            material.set_uniform("iTime", get_time() as f32);
-            let (mouse_x, mouse_y) = mouse_position();
-            let mouse_x = mouse_x / screen_width();
-            let mouse_y = mouse_y / screen_height();
-
-            material.set_uniform("mouseX", mouse_x);
-            material.set_uniform("mouseY", 1.0 - mouse_y);
-
-            material.set_uniform("GameModel", glam::Mat4::IDENTITY);
+            set_all_shared_uniforms(material, &glam::Mat4::IDENTITY, current_time);
             draw_texture_ex(
                 &texture,
                 0.0,
@@ -1906,6 +1898,18 @@ async fn main() {
         draw_fps();
         next_frame().await
     }
+}
+
+fn set_all_shared_uniforms(material: &Material, model: &glam::Mat4, current_time: f64) {
+    material.set_uniform("iTime", current_time as f32);
+    let (mouse_x, mouse_y) = mouse_position();
+    let mouse_x = mouse_x / screen_width();
+    let mouse_y = mouse_y / screen_height();
+
+    material.set_uniform("mouseX", mouse_x);
+    material.set_uniform("mouseY", 1.0 - mouse_y);
+
+    material.set_uniform("GameModel", *model);
 }
 
 struct CubesState {
@@ -1947,7 +1951,7 @@ impl CubesState {
     ) {
         self.handle_keys();
         let ss = get_screen_data();
-        let texture = Texture2D::from_image(&ss);
+        let mega_billboard_texture = Texture2D::from_image(&ss);
 
         clear_background(BLANK);
         set_camera(&Camera3D {
@@ -1961,29 +1965,26 @@ impl CubesState {
         draw_cube(
             vec3(0.0, 0.0, 0.0),
             vec3(1.512, 0.945, 1.0),
-            Some(&texture),
+            Some(&mega_billboard_texture),
             WHITE,
         );
 
         let we_have_screenshots_for: Vec<i32> =
             screenshots.shots_by_slide.keys().map(|x| *x).collect();
 
+        #[derive(Copy, Clone)]
         struct CubeInstruction<'a> {
             transform: glam::Mat4,
-            material_idx: usize,
             texture: &'a Texture2D,
         }
 
-        let mut instructions: Vec<CubeInstruction> = Vec::new();
+        let mut instructions: Vec<Vec<CubeInstruction>> = vec![Vec::new(); materials.len()];
         for i in 0..10 {
             for j in 0..10 {
                 for k in 0..10 {
-                    let screenshot_idx =
-                        we_have_screenshots_for[(i + j + k) % we_have_screenshots_for.len()];
-                    let material = materials[(i + j + k) % materials.len()];
-                    let i = i as f32;
-                    let j = j as f32;
-                    let k = k as f32;
+                    let screenshot_idx = we_have_screenshots_for
+                        [(i * 10 + j * 10 + k) % we_have_screenshots_for.len()];
+                    let material_idx = (i + j + k) % materials.len();
 
                     let texture = screenshots
                         .shots_by_slide
@@ -1991,6 +1992,9 @@ impl CubesState {
                         .unwrap()
                         .current_texture();
 
+                    let i = i as f32;
+                    let j = j as f32;
+                    let k = k as f32;
                     let spacing = 1.3;
                     let mut transform = glam::Mat4::from_translation(vec3(
                         i * spacing - 6.0,
@@ -2004,20 +2008,27 @@ impl CubesState {
                         current_time as f32 * (k * 5. + j).cos(),
                     ));
 
-                    gl_use_material(material);
-                    // TODO collect all of same material into one call
-                    // TODO set mouse coordinates and time and other uniforms if any
-                    // TODO also use transition materials and modulate the effectElapsedFrac as frac of current_time
-                    material.set_uniform("GameModel", transform);
-                    draw_cube(
-                        vec3(0.0, 0.0, 0.0),
-                        vec3(0.6, 0.6, 0.6),
-                        Some(texture),
-                        WHITE,
-                    );
+                    instructions[material_idx].push(CubeInstruction { transform, texture });
                 }
             }
         }
+
+        for (material_idx, instructions) in instructions.iter().enumerate() {
+            let material = materials[material_idx];
+            gl_use_material(material);
+            set_all_shared_uniforms(material, &glam::Mat4::IDENTITY, current_time);
+            // TODO also use transition materials and modulate the effectElapsedFrac as frac of current_time
+            for instruction in instructions {
+                material.set_uniform("GameModel", instruction.transform);
+                draw_cube(
+                    vec3(0.0, 0.0, 0.0),
+                    vec3(0.6, 0.6, 0.6),
+                    Some(instruction.texture),
+                    WHITE,
+                );
+            }
+        }
+
         gl_use_default_material();
 
         set_default_camera();
