@@ -177,7 +177,7 @@ impl<'a> TextLayouter<'a> {
                 );
             }
             draw_text_ex(
-                tt.msg.as_str(),
+                &tt.msg,
                 tt.x,
                 tt.y,
                 TextParams {
@@ -629,7 +629,7 @@ impl ScreenshotManager {
                 },
             );
             draw_text(
-                format!("{}", slide_number).as_str(),
+                &format!("{}", slide_number),
                 current_x,
                 current_y + shot_height - text_dimensions.height / 2.,
                 30.0,
@@ -757,7 +757,7 @@ struct TextBox {
 impl TextBox {
     fn draw(&self, border_color: Option<Color>) -> bool {
         let (x1, y1, x2, y2);
-        let dimensions = measure_text(self.text.as_str(), None, self.font_size as _, 1.0);
+        let dimensions = measure_text(&self.text, None, self.font_size as _, 1.0);
         if let Some(border_color) = border_color {
             let thicc = 8.;
             x1 = self.pos.x - thicc;
@@ -787,7 +787,7 @@ impl TextBox {
             DARKGRAY,
         );
         draw_text(
-            self.text.as_str(),
+            &self.text,
             self.pos.x,
             self.pos.y + dimensions.offset_y / 2.,
             self.font_size,
@@ -1609,13 +1609,7 @@ async fn main() {
 
             if let Some(balls) = bouncy_balls.get_mut(&slide_number) {
                 let mut i = balls.len();
-                draw_text(
-                    format!("{} balls", balls.len()).as_str(),
-                    100.,
-                    100.,
-                    40.,
-                    BLACK,
-                );
+                draw_text(&format!("{} balls", balls.len()), 100., 100., 40., BLACK);
                 while i > 0 {
                     i -= 1;
                     let ball = &mut balls[i];
@@ -1910,29 +1904,23 @@ fn draw_slide_numbers(slide_number: i32) {
         0 => DARKGRAY,
         _otherwise => BLUE,
     };
+    draw_text(&format!("SLIDE {}", slide_number), 10.0, 50.0, 40.0, color);
     draw_text(
-        format!("SLIDE {}", slide_number).as_str(),
-        10.0,
-        50.0,
-        40.0,
-        color,
-    );
-    draw_text(
-        format!("SLIDE {}", slide_number).as_str(),
+        &format!("SLIDE {}", slide_number),
         10.0,
         screen_height() - 50.0,
         40.0,
         color,
     );
     draw_text(
-        format!("{} SLIDE", slide_number).as_str(),
+        &format!("{} SLIDE", slide_number),
         screen_width() - 200.0,
         50.0,
         40.0,
         color,
     );
     draw_text(
-        format!("{} SLIDE", slide_number).as_str(),
+        &format!("{} SLIDE", slide_number),
         screen_width() - 200.0,
         screen_height() - 50.0,
         40.0,
@@ -2118,7 +2106,9 @@ struct TimeLeftDisplay {
     start_time: f64,
 }
 
-const PRESENTATION_LENGTH_IN_SECS: f32 = 1.0 * 60.0;
+const PRESENTATION_LENGTH_IN_SECS: f32 = 25.0;
+const TIMES_UP_DISPLAY_SECS: i32 = 5;
+const FLASH_FOR_THE_LAST_SECS: i32 = 20;
 
 impl TimeLeftDisplay {
     async fn new() -> Self {
@@ -2141,7 +2131,13 @@ impl TimeLeftDisplay {
             ((current_time - self.start_time) as f32 / PRESENTATION_LENGTH_IN_SECS).clamp(0.0, 1.0);
         let remaining_fraction = 1.0 - elapsed_fraction;
 
-        let (x, y, sizex, sizey) = (30.0, 30.0, 800.0, 40.0);
+        let elapsed_secs = (current_time - self.start_time).floor() as i32;
+        let remaining_secs = i32::max(0, PRESENTATION_LENGTH_IN_SECS as i32 - elapsed_secs);
+        let remaining_mins = remaining_secs / 60;
+
+        let sizex = screen_width() / 4.0;
+        let x = screen_width() / 2.0 - sizex / 2.0;
+        let (y, sizey) = (30.0, 40.0);
 
         draw_texture_ex(
             &self.bar_bg,
@@ -2154,23 +2150,50 @@ impl TimeLeftDisplay {
             },
         );
 
-        let fg_height = self.bar_fg.height();
-        let desired_width = self.bar_fg.width() * elapsed_fraction;
-        draw_texture_ex(
-            &self.bar_fg,
-            x,
-            y,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(sizex * remaining_fraction, sizey)),
-                source: Some(Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: self.bar_fg.width() * remaining_fraction,
-                    h: fg_height,
-                }),
-                ..Default::default()
-            },
-        );
+        let should_flash_bar = remaining_secs < FLASH_FOR_THE_LAST_SECS;
+        let should_display_bar = !should_flash_bar || current_time.fract() > 0.5;
+
+        if should_display_bar {
+            let fg_height = self.bar_fg.height();
+            draw_texture_ex(
+                &self.bar_fg,
+                x,
+                y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(sizex * remaining_fraction, sizey)),
+                    source: Some(Rect {
+                        x: 0.0,
+                        y: 0.0,
+                        w: self.bar_fg.width() * remaining_fraction,
+                        h: fg_height,
+                    }),
+                    ..Default::default()
+                },
+            );
+        }
+
+        let should_flash_text =
+            remaining_secs < FLASH_FOR_THE_LAST_SECS && remaining_secs >= TIMES_UP_DISPLAY_SECS;
+        let should_display_text = !should_flash_text || current_time.fract() > 0.5;
+
+        if should_display_text {
+            let time_left_text = if remaining_secs >= TIMES_UP_DISPLAY_SECS {
+                format!("{:02}:{:02}", remaining_mins, remaining_secs % 60)
+            } else {
+                "TIME'S UP!".to_string()
+            };
+            let time_left_font_size = 30.0;
+
+            let dimensions = measure_text(&time_left_text, None, time_left_font_size as _, 1.0);
+
+            draw_text(
+                &time_left_text,
+                x + sizex * remaining_fraction + 10.0,
+                y + (sizey / 2.0) + (dimensions.height / 2.0),
+                time_left_font_size,
+                WHITE,
+            );
+        }
     }
 }
