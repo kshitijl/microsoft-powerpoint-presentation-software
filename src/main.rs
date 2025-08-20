@@ -577,11 +577,15 @@ impl SlideScreenshotState {
         current_time > self.time_of_last_shot + TAKE_SHOT_EVERY_N_SECS
     }
 
-    fn maybe_show_next_shot(&mut self, current_time: f64) {
+    fn advance_time(&mut self, current_time: f64) {
         if current_time > self.last_moved_forward_at + SHOW_NEXT_SHOT_EVERY_N_SECS {
             self.last_moved_forward_at = current_time;
             self.currently_showing = (self.currently_showing + 1) % self.textures.len();
         }
+    }
+
+    fn current_texture(&self) -> &Texture2D {
+        &self.textures[self.currently_showing]
     }
 }
 
@@ -615,7 +619,13 @@ impl ScreenshotManager {
         }
     }
 
-    fn draw(&mut self, current_time: f64) {
+    fn advance_time(&mut self, current_time: f64) {
+        for slide_state in self.shots_by_slide.values_mut() {
+            slide_state.advance_time(current_time);
+        }
+    }
+
+    fn draw(&self) {
         let num_columns = 5;
         let shot_width = screen_width() / self.scale_shots_by;
         let shot_height = screen_height() / self.scale_shots_by;
@@ -632,13 +642,13 @@ impl ScreenshotManager {
         let mut column = 1;
         let text_dimensions = measure_text("20", None, number_font_size as _, 1.0);
 
-        for (slide_number, slide_state) in self.shots_by_slide.iter_mut() {
+        for (slide_number, slide_state) in self.shots_by_slide.iter() {
             if slide_state.textures.is_empty() {
                 continue;
             }
 
             draw_texture_ex(
-                &slide_state.textures[slide_state.currently_showing],
+                slide_state.current_texture(),
                 current_x,
                 current_y,
                 WHITE,
@@ -655,8 +665,6 @@ impl ScreenshotManager {
                 30.0,
                 BLACK,
             );
-
-            slide_state.maybe_show_next_shot(current_time);
 
             current_x += shot_width + padding_x;
             if column >= num_columns {
@@ -1175,8 +1183,13 @@ struct SlideNumberManager {
     current_time: f64,
 }
 
+const FIRST_THANK_YOU_SLIDE: i32 = 31;
+const BTS_3D_SLIDE: i32 = 30;
+const MEGHNA_SLIDE: i32 = 36;
+const GAME_OF_LIFE_SLIDE: i32 = 19;
+const RECAP_SLIDE: i32 = 27;
+
 const TOTAL_TRANSITION_TIME_IN_SECS: f64 = 0.5;
-const THANK_YOU_SLIDES_START: i32 = 31;
 impl SlideNumberManager {
     fn new(start_at_slide: i32) -> Self {
         Self {
@@ -1207,7 +1220,7 @@ impl SlideNumberManager {
     fn goto_slide(&mut self, target: i32, sounds: &SoundManager) {
         match self.state {
             SlideState::OnSlide(current) => {
-                if target <= 21 || target >= THANK_YOU_SLIDES_START {
+                if target <= 21 || target >= FIRST_THANK_YOU_SLIDE {
                     self.state = SlideState::OnSlide(target)
                 } else {
                     sounds.play_effect_ex(Sound1::Bubbles, 1.0);
@@ -1232,7 +1245,7 @@ impl SlideNumberManager {
         }
     }
 
-    fn advance_time_to(&mut self, current_time: f64) {
+    fn advance_time(&mut self, current_time: f64) {
         self.current_time = current_time;
         match self.state {
             SlideState::OnSlide(_) => {
@@ -1335,13 +1348,15 @@ async fn main() {
 
     sounds.play_music(Sound1::Horror);
 
-    bg_color.insert(19, WHITE);
-    bg_color.insert(27, WHITE);
+    bg_color.insert(GAME_OF_LIFE_SLIDE, WHITE);
+    bg_color.insert(RECAP_SLIDE, WHITE);
+    bg_color.insert(MEGHNA_SLIDE, WHITE);
+    bg_color.insert(BTS_3D_SLIDE, LA_THEME_COLORS[0]);
 
     loop {
         let delta = get_frame_time();
         let current_time = get_time();
-        slide_changer.advance_time_to(current_time);
+        slide_changer.advance_time(current_time);
         let slide_number = slide_changer.get_current_slide();
         let slide_changed = slide_number != last_frame_slide;
         last_frame_slide = slide_number;
@@ -1561,6 +1576,7 @@ async fn main() {
                 }
                 18 => t.h3("why write your own presentation software?"),
                 19 => {
+                    assert!(slide_number == GAME_OF_LIFE_SLIDE);
                     if game_of_life.is_none() {
                         game_of_life = Some(GameOfLifeState::new());
                     }
@@ -1606,6 +1622,7 @@ async fn main() {
                     t.h3("hmm ok that was a lot of slides");
                 }
                 27 => {
+                    assert!(slide_number == RECAP_SLIDE);
                     if slide_changed {
                         sounds.play_music(Sound1::Wii);
                     }
@@ -1640,13 +1657,8 @@ async fn main() {
                     }
 
                     draw_text("RECAP TIME", 400.0, 400.0, 100.0, ORANGE);
-                    // TODO: make this a keypress
-                    // if root_ui().button(vec2(400.0, 400.0), "RESET") {
-                    //     screenshots.x_offset = 0.0;
-                    //     screenshots.y_offset = 0.0;
-                    //     screenshots.scale_shots_by = 6.0;
-                    // }
-                    screenshots.draw(current_time);
+                    screenshots.advance_time(current_time);
+                    screenshots.draw();
                 }
 
                 28 => {
@@ -1662,13 +1674,18 @@ async fn main() {
                 }
 
                 30 => {
+                    assert!(slide_number == BTS_3D_SLIDE);
+
+                    if slide_changed {
+                        sounds.play_music(Sound1::Horror);
+                    }
                     t.h0("BUT HOW DOES IT REALLY WORK?");
                     t.h1("BEHIND THE SCENES?");
                     should_draw_cubes = true;
                 }
 
                 31 => {
-                    assert!(slide_number == THANK_YOU_SLIDES_START);
+                    assert!(slide_number == FIRST_THANK_YOU_SLIDE);
                     t.h0("THANK YOU");
 
                     if slide_changed {
@@ -1715,8 +1732,9 @@ async fn main() {
                 }
 
                 36 => {
+                    assert!(slide_number == MEGHNA_SLIDE);
                     t.h0("THANK YOU");
-                    t.h2("Meghna Dholakia F2'19");
+                    t.h2("MY WIFE Meghna Dholakia F2'19 WIFE MY");
                     t.h2("Joseph Abrahamson F2'25");
                     t.h2("Joachim Pfefferkorn SP1'24");
                     t.h2("Benji Welner S2'25");
@@ -1768,7 +1786,7 @@ async fn main() {
                     let ball = &mut balls[i];
                     ball.step(delta);
 
-                    if slide_number == 36 {
+                    if slide_number == MEGHNA_SLIDE {
                         draw_texture_ex(
                             &heart,
                             ball.x,
@@ -1808,7 +1826,14 @@ async fn main() {
             text_boxes.draw(slide_number, &sounds);
 
             if should_draw_cubes {
-                cubes.draw(&ripple_material, current_time);
+                screenshots.advance_time(current_time);
+                let materials = [
+                    &ripple_material,
+                    &grayscale_material,
+                    &pixelate_material,
+                    &flashlight_material,
+                ];
+                cubes.draw(&materials, &screenshots, current_time);
             }
         }
         if !text_boxes.is_currently_editing() && is_key_pressed(KeyCode::Q) {
@@ -1914,7 +1939,12 @@ impl CubesState {
         }
     }
 
-    fn draw(&mut self, material: &Material, current_time: f64) {
+    fn draw(
+        &mut self,
+        materials: &[&Material],
+        screenshots: &ScreenshotManager,
+        current_time: f64,
+    ) {
         self.handle_keys();
         let ss = get_screen_data();
         let texture = Texture2D::from_image(&ss);
@@ -1927,26 +1957,45 @@ impl CubesState {
             ..Default::default()
         });
 
+        // This is the mega billboard cube with this slide's content.
         draw_cube(
             vec3(0.0, 0.0, 0.0),
             vec3(1.512, 0.945, 1.0),
             Some(&texture),
             WHITE,
         );
-        gl_use_material(material);
 
+        let we_have_screenshots_for: Vec<i32> =
+            screenshots.shots_by_slide.keys().map(|x| *x).collect();
+
+        struct CubeInstruction<'a> {
+            transform: glam::Mat4,
+            material_idx: usize,
+            texture: &'a Texture2D,
+        }
+
+        let mut instructions: Vec<CubeInstruction> = Vec::new();
         for i in 0..10 {
             for j in 0..10 {
-                for k in 0..4 {
+                for k in 0..10 {
+                    let screenshot_idx =
+                        we_have_screenshots_for[(i + j + k) % we_have_screenshots_for.len()];
+                    let material = materials[(i + j + k) % materials.len()];
                     let i = i as f32;
                     let j = j as f32;
                     let k = k as f32;
+
+                    let texture = screenshots
+                        .shots_by_slide
+                        .get(&screenshot_idx)
+                        .unwrap()
+                        .current_texture();
 
                     let spacing = 1.3;
                     let mut transform = glam::Mat4::from_translation(vec3(
                         i * spacing - 6.0,
                         j * spacing - 7.0,
-                        k * spacing - 10.0,
+                        k * spacing - 20.0,
                     ));
                     transform = transform.mul_mat4(&glam::Mat4::from_rotation_x(
                         current_time as f32 * (i * 5. + j).sin(),
@@ -1954,12 +2003,16 @@ impl CubesState {
                     transform = transform.mul_mat4(&glam::Mat4::from_rotation_z(
                         current_time as f32 * (k * 5. + j).cos(),
                     ));
+
+                    gl_use_material(material);
+                    // TODO collect all of same material into one call
+                    // TODO set mouse coordinates and time and other uniforms if any
+                    // TODO also use transition materials and modulate the effectElapsedFrac as frac of current_time
                     material.set_uniform("GameModel", transform);
                     draw_cube(
                         vec3(0.0, 0.0, 0.0),
                         vec3(0.6, 0.6, 0.6),
-                        Some(&texture),
-                        // None,
+                        Some(texture),
                         WHITE,
                     );
                 }
