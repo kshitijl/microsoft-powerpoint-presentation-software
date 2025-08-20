@@ -1731,7 +1731,7 @@ async fn main() {
                     t.h2("Michael Yang F1'25");
                 }
 
-                37 => {
+                36 => {
                     t.h0("THANK YOU");
                     t.h4("whoever came up with the idea of working at the edge of one's abilities");
                     t.h2("Joseph Abrahamson F2'25");
@@ -1973,9 +1973,10 @@ impl CubesState {
             screenshots.shots_by_slide.keys().map(|x| *x).collect();
 
         #[derive(Copy, Clone)]
-        struct CubeInstruction<'a> {
+        struct CubeInstruction<'a, 'b> {
             transform: glam::Mat4,
             texture: &'a Texture2D,
+            material: &'b Material,
         }
         // Group geometry by material so we don't change material 1000 times.
         // It's fine in practice but nice to get this little detail right.
@@ -2009,13 +2010,18 @@ impl CubesState {
                         current_time as f32 * (k * 5. + j).cos(),
                     ));
 
-                    instructions[material_idx].push(CubeInstruction { transform, texture });
+                    instructions[material_idx].push(CubeInstruction {
+                        transform,
+                        texture,
+                        material: materials[material_idx],
+                    });
                 }
             }
         }
 
-        for (material_idx, instructions) in instructions.iter().enumerate() {
-            let material = materials[material_idx];
+        for (_material_idx, instructions) in instructions.iter().enumerate() {
+            // let material = materials[material_idx];
+            let material = instructions[0].material;
             gl_use_material(material);
             set_all_shared_uniforms(material, &glam::Mat4::IDENTITY, current_time);
             // TODO also use transition materials and modulate the effectElapsedFrac as frac of current_time
