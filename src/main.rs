@@ -1892,7 +1892,7 @@ impl CubesState {
         Self {
             camera_x: 0.0,
             camera_y: 0.0,
-            camera_z: 4.0,
+            camera_z: 3.0,
         }
     }
 
