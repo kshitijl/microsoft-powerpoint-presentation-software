@@ -41,6 +41,146 @@ struct BouncyBallState {
     color: Color,
 }
 
+const FLASHLIGHT_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform mediump float iTime;
+uniform mediump float mouseX;
+uniform mediump float mouseY;
+uniform sampler2D Texture;
+
+void main() {
+    float distance = length(vec2(uv.x - mouseX, uv.y - mouseY));
+
+    vec4 texColor = texture2D(Texture, uv);
+    gl_FragColor = texColor * exp(-distance * 6.0);
+}
+"#;
+
+const RIPPLE_FRAGMENT_SHADER: &str = r#"#version 100
+precision highp float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform mediump float iTime;
+uniform sampler2D Texture;
+
+void main() {
+    float distance = length(vec2(uv.x - 0.5, uv.y - 0.5));
+    vec2 rep_uv = uv + (uv - 0.5)*cos(distance*24.0 - iTime*4.0) * 0.03;
+    vec4 texColor = texture2D(Texture, rep_uv);
+
+    gl_FragColor = texColor; 
+}
+"#;
+
+const NOOP_VERTEX_SHADER: &str = r#"#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+
+varying highp vec2 uv;
+varying highp vec4 color;
+
+uniform mat4 GameModel;
+uniform mat4 Projection;
+uniform highp float iTime;
+
+void main() {
+    gl_Position = Projection * GameModel * vec4(position, 1.0);
+    color = color0 / 255.0;
+    uv = texcoord;
+}
+"#;
+
+const GRAYSCALE_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+
+void main() {
+  vec4 texColor = texture2D(Texture, uv);
+
+  // grayscale with standard luminance weights
+  float gray = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
+  gl_FragColor = vec4(gray, gray, gray, texColor.a);
+}
+"#;
+
+const PIXELATE_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+
+void main() {
+  float num_pixels_per_side = 100.0;
+  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
+
+  vec4 texColor = texture2D(Texture, representative_uv);
+  gl_FragColor = texColor;
+}
+"#;
+
+const PIXELATE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+const float PI = 3.1415926535897932384626433832795;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+uniform mediump float effectElapsedFrac;
+
+void main() {
+  float num_pixels_per_side = 30.0 + 100.0 * (1.0 + sin(-PI * effectElapsedFrac));
+  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
+
+  vec4 texColor = texture2D(Texture, representative_uv);
+  gl_FragColor = texColor;
+}
+"#;
+
+const CROSSFADE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
+precision mediump float;
+
+const float PI = 3.1415926535897932384626433832795;
+
+const vec4 dissolveColor = vec4(1.0, 1.0, 1.0, 1.0);
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform sampler2D Texture;
+uniform mediump float effectElapsedFrac;
+
+void main() {
+  vec4 color = texture2D(Texture, uv);
+
+  vec2 center = vec2(0.5, 0.5);
+
+  float dist = distance(uv, center);
+
+  float fadeWidth = 1.0 + sin(-PI * effectElapsedFrac);
+
+  float transition = fadeWidth - smoothstep(0.0, fadeWidth, dist);
+
+  vec4 finalColor = mix(dissolveColor, color, transition);
+
+  gl_FragColor = finalColor;
+}
+"#;
+
 impl BouncyBallState {
     fn step(&mut self, delta: f32) {
         self.x += delta * self.xvel;
@@ -699,8 +839,6 @@ impl EguiState {
 
         egui_macroquad::ui(|ctx| {
             ctx.style_mut(|style| style.spacing.scroll = egui::style::ScrollStyle::solid());
-
-            catppuccin_egui::set_theme(ctx, catppuccin_egui::FRAPPE);
 
             if self.show_bg_color_selector {
                 egui::Window::new("FAVORITE COLOR")
@@ -1986,146 +2124,6 @@ fn pixelize(image: &mut Image, pixel_size: i32) {
         }
     }
 }
-
-const FLASHLIGHT_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform mediump float iTime;
-uniform mediump float mouseX;
-uniform mediump float mouseY;
-uniform sampler2D Texture;
-
-void main() {
-    float distance = length(vec2(uv.x - mouseX, uv.y - mouseY));
-
-    vec4 texColor = texture2D(Texture, uv);
-    gl_FragColor = texColor * exp(-distance * 6.0);
-}
-"#;
-
-const RIPPLE_FRAGMENT_SHADER: &str = r#"#version 100
-precision highp float;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform mediump float iTime;
-uniform sampler2D Texture;
-
-void main() {
-    float distance = length(vec2(uv.x - 0.5, uv.y - 0.5));
-    vec2 rep_uv = uv + (uv - 0.5)*cos(distance*24.0 - iTime*4.0) * 0.03;
-    vec4 texColor = texture2D(Texture, rep_uv);
-
-    gl_FragColor = texColor; 
-}
-"#;
-
-const NOOP_VERTEX_SHADER: &str = r#"#version 100
-attribute vec3 position;
-attribute vec2 texcoord;
-attribute vec4 color0;
-
-varying highp vec2 uv;
-varying highp vec4 color;
-
-uniform mat4 GameModel;
-uniform mat4 Projection;
-uniform highp float iTime;
-
-void main() {
-    gl_Position = Projection * GameModel * vec4(position, 1.0);
-    color = color0 / 255.0;
-    uv = texcoord;
-}
-"#;
-
-const GRAYSCALE_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform sampler2D Texture;
-
-void main() {
-  vec4 texColor = texture2D(Texture, uv);
-
-  // grayscale with standard luminance weights
-  float gray = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
-  gl_FragColor = vec4(gray, gray, gray, texColor.a);
-}
-"#;
-
-const PIXELATE_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform sampler2D Texture;
-
-void main() {
-  float num_pixels_per_side = 100.0;
-  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
-
-  vec4 texColor = texture2D(Texture, representative_uv);
-  gl_FragColor = texColor;
-}
-"#;
-
-const PIXELATE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-const float PI = 3.1415926535897932384626433832795;
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform sampler2D Texture;
-uniform mediump float effectElapsedFrac;
-
-void main() {
-  float num_pixels_per_side = 30.0 + 100.0 * (1.0 + sin(-PI * effectElapsedFrac));
-  vec2 representative_uv = vec2(floor(uv.x*num_pixels_per_side)/num_pixels_per_side, floor(uv.y*num_pixels_per_side)/num_pixels_per_side);
-
-  vec4 texColor = texture2D(Texture, representative_uv);
-  gl_FragColor = texColor;
-}
-"#;
-
-const CROSSFADE_TRANSITION_FRAGMENT_SHADER: &str = r#"#version 100
-precision mediump float;
-
-const float PI = 3.1415926535897932384626433832795;
-
-const vec4 dissolveColor = vec4(1.0, 1.0, 1.0, 1.0);
-
-varying vec4 color;
-varying vec2 uv;
-
-uniform sampler2D Texture;
-uniform mediump float effectElapsedFrac;
-
-void main() {
-  vec4 color = texture2D(Texture, uv);
-
-  vec2 center = vec2(0.5, 0.5);
-
-  float dist = distance(uv, center);
-
-  float fadeWidth = 1.0 + sin(-PI * effectElapsedFrac);
-
-  float transition = fadeWidth - smoothstep(0.0, fadeWidth, dist);
-
-  vec4 finalColor = mix(dissolveColor, color, transition);
-
-  gl_FragColor = finalColor;
-}
-"#;
 
 struct TimeLeftDisplay {
     bar_bg: Texture2D,
