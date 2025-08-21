@@ -1501,9 +1501,12 @@ async fn main() {
                     t.h2("BUT");
                 }
                 5 => {
+                    // say: I didn't really HAVE anything to present.
                     t.h1("OH NO");
                 }
                 6 => {
+                    // say: no project, no sldies. i didn't even have
+                    // presentation software that i liked. HMMMM. what if.
                     t.h3("I had:");
                     t.h3("* no project");
                     t.h3("* no slides");
@@ -1545,6 +1548,7 @@ async fn main() {
                     t.h1("* no presentation software");
                 }
                 16 => {
+                    // say: so of course I wrote THIS
                     current_effect = None;
 
                     t.h3("* no project");
@@ -1558,6 +1562,7 @@ async fn main() {
                     current_effect = Some(FullscreenEffect::FlashTransparentPixels);
                     color_for_fullscreen_effect_fragment_shader = LIME;
 
+                    // say the full name of the software
                     t.h3("welcome to");
                     t.h0("MICROSOFT POWERPOINT");
                     t.h0("PRESENTATION SOFTWARE");
@@ -1566,10 +1571,15 @@ async fn main() {
                 18 => {
                     current_effect = None;
 
-                    t.h3("why write your own presentation software?");
+                    // say: why write your own presentation software?
+                    t.h1("WHY?");
+                    // say: well, so you can do *that*. and click to make bouncy
+                    // balls appear.
                 }
                 19 => {
                     assert!(slide_number == GAME_OF_LIFE_SLIDE);
+
+                    // say: or so you can embed the game of life.
 
                     if game_of_life.is_none() {
                         game_of_life = Some(GameOfLifeState::new());
@@ -1597,15 +1607,25 @@ async fn main() {
                 }
 
                 21 => {
+                    // say: but will i get into trouble with lawyers? uh oh
+                    // lemme cover this up. then right-click or press I to make
+                    // text boxes appear.
                     t.h1("how about POWERPOINT");
                 }
                 22 => {
                     t.h1("how does it work???");
                 }
                 23 => {
+                    // press C to get a code window.
+
+                    // say: this is TOP SECRET! in fact, i'm nervous having it
+                    // up on the screen like this. press 4 to go into flashlight
+                    // mode.
                     t.h0("are you ready to find out?");
                 }
                 24 => {
+                    // say: if something is very important to you, you should
+                    // have lots of copies of it.
                     t.h2("powerpoint source code is very");
                     t.h2("important for me");
                 }
@@ -1653,6 +1673,7 @@ async fn main() {
                 }
 
                 27 => {
+                    // say: interactive UI elements!
                     t.h1("what is your favorite color");
                     if slide_changed {
                         sounds.play_effect_ex(Sound1::WhatsYourFavoriteAminal, 1.0);
@@ -1660,11 +1681,15 @@ async fn main() {
                     }
                 }
                 28 => {
+                    // say: this here is thousands of lines of ARTISANALLY
+                    // written bad code. you can do it yourself.
                     t.h2("you don't need an LLM");
-                    t.h3("to write 1000s of lines of bad code");
+                    t.h3("to write thousands of lines of bad code");
                 }
 
                 29 => {
+                    // say: where do the slides go when they're not being shown
+                    // on the screen?
                     assert!(slide_number == BTS_3D_SLIDE);
 
                     if slide_changed {
@@ -1733,6 +1758,8 @@ async fn main() {
                 }
 
                 36 => {
+                    // say: love you meghna! and right-click everywhere to make
+                    // messages appear.
                     assert!(slide_number == MEGHNA_SLIDE);
                     t.h0("THANK YOU");
                     t.h2("MY WIFE Meghna Dholakia F2'19 WIFE MY");
