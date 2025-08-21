@@ -56,7 +56,7 @@ void main() {
     float distance = length(vec2(uv.x - mouseX, uv.y - mouseY));
 
     vec4 texColor = texture2D(Texture, uv);
-    gl_FragColor = texColor * exp(-distance * 6.0);
+    gl_FragColor = vec4(texColor.rgb * exp(-distance * 4.0), 1.0);
 }
 "#;
 
@@ -96,11 +96,11 @@ void main() {
 
     // For a high-alpha pixel, mixAmount = 0
     // For a low-alpha pixel, mixAmount varies between 0 and 1 with time.
-    float mixAmount = shouldMix * (1.0 + sin(iTime * 6.283)) / 2.0;
+    float mixAmount = shouldMix * (1.0 + sin(iTime * 5.0)) / 2.0;
 
     // For a high-alpha pixel, we always want texColor.
     // For a low-alpha pixel, we want to have a varying amount of mixing.
-    gl_FragColor = mix(texColor, color, mixAmount);
+    gl_FragColor = vec4(mix(texColor, color, mixAmount).rgb, 1.0);
 }
 "#;
 
@@ -654,7 +654,7 @@ impl SoundManager {
 }
 
 const MAX_SHOTS_PER_SLIDE: usize = 10;
-const TAKE_SHOT_EVERY_N_SECS: f64 = 1.0;
+const TAKE_SHOT_EVERY_N_SECS: f64 = 0.8;
 const SHOW_NEXT_SHOT_EVERY_N_SECS: f64 = 0.3;
 
 struct SlideScreenshotState {
