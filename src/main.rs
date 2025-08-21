@@ -78,6 +78,32 @@ void main() {
 }
 "#;
 
+const FLASH_TRANSPARENT_PIXELS_SHADER: &str = r#"#version 100
+precision mediump float;
+
+varying vec4 color;
+varying vec2 uv;
+
+uniform mediump float iTime;
+uniform sampler2D Texture;
+
+void main() {
+    vec4 texColor = texture2D(Texture, uv);
+
+    // For a high-alpha pixel, shouldMix = 0
+    // For a low-alpha pixel, shouldMix = 1
+    float shouldMix = 1.0 - step(0.2, texColor.a);
+
+    // For a high-alpha pixel, mixAmount = 0
+    // For a low-alpha pixel, mixAmount varies between 0 and 1 with time.
+    float mixAmount = shouldMix * (1.0 + sin(iTime * 6.283)) / 2.0;
+
+    // For a high-alpha pixel, we always want texColor.
+    // For a low-alpha pixel, we want to have a varying amount of mixing.
+    gl_FragColor = mix(texColor, color, mixAmount);
+}
+"#;
+
 const NOOP_VERTEX_SHADER: &str = r#"#version 100
 attribute vec3 position;
 attribute vec2 texcoord;
@@ -328,37 +354,6 @@ impl<'a> TextLayouter<'a> {
                 },
             );
         }
-    }
-}
-
-struct NamedropSlideState {
-    total_time: f32,
-    howgreen: f32,
-}
-
-impl NamedropSlideState {
-    fn new() -> Self {
-        Self {
-            howgreen: 0.0,
-            total_time: 0.0,
-        }
-    }
-
-    fn get_color(&self) -> Color {
-        Color {
-            r: LIME.r * self.howgreen + WHITE.r * (1. - self.howgreen),
-            g: LIME.g * self.howgreen + WHITE.g * (1. - self.howgreen),
-            b: LIME.b * self.howgreen + WHITE.b * (1. - self.howgreen),
-            a: LIME.a * self.howgreen + WHITE.a * (1. - self.howgreen),
-        }
-    }
-
-    fn step(&mut self, delta: f32) {
-        self.total_time += delta * 5.0;
-        while self.total_time > 2. * std::f32::consts::PI {
-            self.total_time -= 2. * std::f32::consts::PI;
-        }
-        self.howgreen = 0.5 * (f32::sin(self.total_time) + 1.0);
     }
 }
 
@@ -1102,6 +1097,7 @@ enum FullscreenEffect {
     Grayscale,
     Ripple,
     Flashlight,
+    FlashTransparentPixels,
 }
 
 fn load_fullscreen_effect(fragment_shader: &str) -> Material {
@@ -1308,6 +1304,7 @@ async fn main() {
 
     let ripple_material = load_fullscreen_effect(RIPPLE_FRAGMENT_SHADER);
     let flashlight_material = load_fullscreen_effect(FLASHLIGHT_FRAGMENT_SHADER);
+    let flash_transparent_pixels_material = load_fullscreen_effect(FLASH_TRANSPARENT_PIXELS_SHADER);
     let grayscale_material = load_fullscreen_effect(GRAYSCALE_FRAGMENT_SHADER);
     let pixelate_material = load_fullscreen_effect(PIXELATE_FRAGMENT_SHADER);
     let pixelate_transition_material = load_fullscreen_effect(PIXELATE_TRANSITION_FRAGMENT_SHADER);
@@ -1315,7 +1312,6 @@ async fn main() {
         load_fullscreen_effect(CROSSFADE_TRANSITION_FRAGMENT_SHADER);
 
     let mut saved_ss: Option<Image> = None;
-    let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
     let mut game_of_life: Option<GameOfLifeState> = None;
     let mut screenshots = ScreenshotManager::new();
@@ -1339,6 +1335,7 @@ async fn main() {
     bg_color.insert(RECAP_SLIDE, WHITE);
     bg_color.insert(MEGHNA_SLIDE, WHITE);
     bg_color.insert(BTS_3D_SLIDE, LA_THEME_COLORS[0]);
+    bg_color.insert(NAMEDROP_SLIDE, color_u8!(255, 255, 255, 0));
 
     loop {
         let delta = get_frame_time();
@@ -1347,6 +1344,8 @@ async fn main() {
         let slide_number = slide_changer.get_current_slide();
         let slide_changed = slide_number != last_frame_slide;
         last_frame_slide = slide_number;
+
+        let mut color_for_fullscreen_effect_fragment_shader = WHITE;
 
         if !text_boxes.is_currently_editing() {
             if is_key_pressed(KeyCode::Right) {
@@ -1546,23 +1545,32 @@ async fn main() {
                     t.h1("* no presentation software");
                 }
                 16 => {
+                    current_effect = None;
+
                     t.h3("* no project");
                     t.h3("* no slides");
                     t.h0("* no presentation software");
                 }
                 17 => {
+                    assert!(slide_number == NAMEDROP_SLIDE);
+
                     sounds.play_music(Sound1::SickTheme);
-                    clear_background(namedrop_slide_state.get_color());
+                    current_effect = Some(FullscreenEffect::FlashTransparentPixels);
+                    color_for_fullscreen_effect_fragment_shader = LIME;
+
                     t.h3("welcome to");
                     t.h0("MICROSOFT POWERPOINT");
                     t.h0("PRESENTATION SOFTWARE");
                     t.h0("COPYRIGHT (C) 2025 MICROSOFT");
-
-                    namedrop_slide_state.step(delta);
                 }
-                18 => t.h3("why write your own presentation software?"),
+                18 => {
+                    current_effect = None;
+
+                    t.h3("why write your own presentation software?");
+                }
                 19 => {
                     assert!(slide_number == GAME_OF_LIFE_SLIDE);
+
                     if game_of_life.is_none() {
                         game_of_life = Some(GameOfLifeState::new());
                     }
@@ -1851,6 +1859,7 @@ async fn main() {
                     FullscreenEffect::Pixelate => &pixelate_material,
                     FullscreenEffect::Ripple => &ripple_material,
                     FullscreenEffect::Flashlight => &flashlight_material,
+                    FullscreenEffect::FlashTransparentPixels => &flash_transparent_pixels_material,
                 },
             };
 
@@ -1861,7 +1870,7 @@ async fn main() {
                 &texture,
                 0.0,
                 0.0,
-                WHITE,
+                color_for_fullscreen_effect_fragment_shader,
                 DrawTextureParams {
                     dest_size: Some(vec2(screen_width(), screen_height())),
                     flip_y: true,
