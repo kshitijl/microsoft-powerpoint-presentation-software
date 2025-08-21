@@ -1155,12 +1155,12 @@ struct SlideNumberManager {
     current_time: f64,
 }
 
-const FIRST_THANK_YOU_SLIDE: i32 = 31;
-const BTS_3D_SLIDE: i32 = 30;
-const MEGHNA_SLIDE: i32 = 37;
-const GAME_OF_LIFE_SLIDE: i32 = 19;
-const RECAP_SLIDE: i32 = 27;
 const NAMEDROP_SLIDE: i32 = 17;
+const GAME_OF_LIFE_SLIDE: i32 = 19;
+const RECAP_SLIDE: i32 = 26;
+const BTS_3D_SLIDE: i32 = 29;
+const FIRST_THANK_YOU_SLIDE: i32 = 30;
+const MEGHNA_SLIDE: i32 = 36;
 
 const TOTAL_TRANSITION_TIME_IN_SECS: f64 = 0.5;
 impl SlideNumberManager {
@@ -1590,32 +1590,29 @@ async fn main() {
                     }
                 }
                 20 => {
-                    t.h4("??? i feel like we need a short name ???");
-                }
-                21 => {
                     if slide_changed {
                         sounds.play_effect_ex(Sound1::HoustonProblem, 1.0);
                     }
-                    t.h2("how about \"COPYRIGHT?\" idk");
+                    t.h4("??? i feel like we need a short name ???");
                 }
 
-                22 => {
-                    t.h1("wait no its POWERPOINT");
+                21 => {
+                    t.h1("how about POWERPOINT");
                 }
-                23 => {
+                22 => {
                     t.h1("how does it work???");
                 }
-                24 => {
+                23 => {
                     t.h0("are you ready to find out?");
                 }
-                25 => {
+                24 => {
                     t.h2("powerpoint source code is very");
                     t.h2("important for me");
                 }
-                26 => {
+                25 => {
                     t.h3("hmm ok that was a lot of slides");
                 }
-                27 => {
+                26 => {
                     assert!(slide_number == RECAP_SLIDE);
                     if slide_changed {
                         sounds.play_music(Sound1::Wii);
@@ -1655,19 +1652,19 @@ async fn main() {
                     screenshots.draw();
                 }
 
-                28 => {
+                27 => {
                     t.h1("what is your favorite color");
                     if slide_changed {
                         sounds.play_effect_ex(Sound1::WhatsYourFavoriteAminal, 1.0);
                         egui_stuff.show_bg_color_selector = true;
                     }
                 }
-                29 => {
+                28 => {
                     t.h2("you don't need an LLM");
                     t.h3("to write 1000s of lines of bad code");
                 }
 
-                30 => {
+                29 => {
                     assert!(slide_number == BTS_3D_SLIDE);
 
                     if slide_changed {
@@ -1678,7 +1675,7 @@ async fn main() {
                     should_draw_cubes = true;
                 }
 
-                31 => {
+                30 => {
                     assert!(slide_number == FIRST_THANK_YOU_SLIDE);
                     t.h0("THANK YOU");
 
@@ -1700,25 +1697,25 @@ async fn main() {
                     }
                 }
 
-                32 => {
+                31 => {
                     t.h0("THANK YOU");
                     t.h2("Michael Yang F1'25");
                 }
 
-                33 => {
+                32 => {
                     t.h0("THANK YOU");
                     t.h2("Benji Welner S2'25");
                     t.h2("Michael Yang F1'25");
                 }
 
-                34 => {
+                33 => {
                     t.h0("THANK YOU");
                     t.h2("Joachim Pfefferkorn SP1'24");
                     t.h2("Benji Welner S2'25");
                     t.h2("Michael Yang F1'25");
                 }
 
-                35 => {
+                34 => {
                     t.h0("THANK YOU");
                     t.h2("Joseph Abrahamson F2'25");
                     t.h2("Joachim Pfefferkorn SP1'24");
@@ -1726,7 +1723,7 @@ async fn main() {
                     t.h2("Michael Yang F1'25");
                 }
 
-                36 => {
+                35 => {
                     t.h0("THANK YOU");
                     t.h4("whoever came up with the idea of working at the edge of one's abilities");
                     t.h2("Joseph Abrahamson F2'25");
@@ -1735,7 +1732,7 @@ async fn main() {
                     t.h2("Michael Yang F1'25");
                 }
 
-                37 => {
+                36 => {
                     assert!(slide_number == MEGHNA_SLIDE);
                     t.h0("THANK YOU");
                     t.h2("MY WIFE Meghna Dholakia F2'19 WIFE MY");
