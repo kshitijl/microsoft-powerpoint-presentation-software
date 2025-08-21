@@ -1211,10 +1211,6 @@ async fn main() {
         last_frame_slide = slide_number;
 
         if !text_boxes.is_currently_editing() {
-            if is_key_pressed(KeyCode::Escape) {
-                return;
-            }
-
             if is_key_pressed(KeyCode::Right) {
                 slide_changer.goto_slide(slide_number + 1, &sounds);
             }
@@ -1229,7 +1225,7 @@ async fn main() {
                 timeleft.reset(current_time);
             }
             if is_key_pressed(KeyCode::C) {
-                sounds.play_effect_ex(Sound1::DunDunDun, 1.0);
+                sounds.play_effect_ex(Sound1::DunDunDun, 0.7);
                 egui_stuff.add_new_code_window(slide_number);
             }
 
