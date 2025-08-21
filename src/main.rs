@@ -1144,6 +1144,10 @@ struct Args {
     /// Windowed mode instead of fullscreen
     #[arg(short, long)]
     windowed: bool,
+
+    /// Draw current FPS
+    #[arg(short, long)]
+    draw_fps: bool,
 }
 
 #[macroquad::main("MICROSOFT POWERPOINT PRESENTATION SOFTWARE")]
@@ -1189,6 +1193,7 @@ async fn main() {
     let heart = load_texture("./assets/heart-emoji.png").await.unwrap();
     let mut timeleft = TimeLeftDisplay::new(args.presentation_length_in_secs).await;
     let mut next_ball_id: i32 = 0;
+    let stars = load_texture("./assets/hubble-stars.png").await.unwrap();
 
     sounds.play_music(Sound1::Lofi);
 
@@ -1543,7 +1548,8 @@ async fn main() {
                             "thankS dfor coming to my PRESENTATION",
                             "miSCROSFot",
                             "AUDIENCE THANK",
-                            "poeter pants sofware",
+                            "pewter pint sofware",
+                            "LOVE YOU MEGHNA",
                             "THANK AUDIENCE",
                         ]
                         .iter()
@@ -1676,7 +1682,7 @@ async fn main() {
                     &pixelate_transition_material,
                     &crossfade_transition_material,
                 ];
-                cubes.draw(&materials, &screenshots, current_time);
+                cubes.draw(&materials, &screenshots, current_time, &stars);
             }
         }
         if !text_boxes.is_currently_editing() && is_key_pressed(KeyCode::Q) {
@@ -1738,7 +1744,9 @@ async fn main() {
             // transition-effect-y shot.
             screenshots.take(slide_number, current_time);
         }
-        draw_fps();
+        if args.draw_fps {
+            draw_fps();
+        }
         next_frame().await
     }
 }
@@ -1771,7 +1779,7 @@ impl CubesState {
     }
 
     fn handle_keys(&mut self) {
-        let speed = 0.03;
+        let speed = 0.005;
         if is_key_down(KeyCode::W) {
             self.camera_z -= speed;
         }
@@ -1791,6 +1799,7 @@ impl CubesState {
         materials: &[&Material],
         screenshots: &ScreenshotManager,
         current_time: f64,
+        stars_texture: &Texture2D,
     ) {
         self.handle_keys();
         let ss = get_screen_data();
@@ -1803,6 +1812,17 @@ impl CubesState {
             target: vec3(0.0, 0.0, 0.0),
             ..Default::default()
         });
+
+        draw_cube(
+            vec3(
+                -25.0 + self.camera_x,
+                -25. + self.camera_y,
+                -25. + self.camera_z,
+            ),
+            vec3(300.0, 300.0, 300.0),
+            Some(stars_texture),
+            WHITE,
+        );
 
         // This is the mega billboard cube with this slide's content.
         draw_cube(
@@ -1844,7 +1864,7 @@ impl CubesState {
                     let mut transform = glam::Mat4::from_translation(vec3(
                         i * spacing - 6.0,
                         j * spacing - 7.0,
-                        k * spacing - 20.0,
+                        k * spacing - 17.0,
                     ));
                     transform = transform.mul_mat4(&glam::Mat4::from_rotation_x(
                         current_time as f32 * (i * 5. + j).sin(),
