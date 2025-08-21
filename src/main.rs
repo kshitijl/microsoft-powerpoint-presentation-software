@@ -380,6 +380,7 @@ impl GameOfLifeState {
 #[derive(Hash, PartialEq, Eq, Copy, Clone)]
 enum Sound1 {
     Alert,
+    Bubbles,
     Bye,
     CoolTheme,
     DunDunDun,
@@ -387,7 +388,7 @@ enum Sound1 {
     HoustonProblem,
     IChooseYou,
     Laser,
-    Bubbles,
+    Lofi,
     SickTheme,
     ThatsMyFavorite,
     WhatsYourFavoriteAminal,
@@ -396,6 +397,7 @@ enum Sound1 {
 
 static ALL_SOUNDS: &[Sound1] = &[
     Sound1::Alert,
+    Sound1::Bubbles,
     Sound1::Bye,
     Sound1::CoolTheme,
     Sound1::DunDunDun,
@@ -403,7 +405,7 @@ static ALL_SOUNDS: &[Sound1] = &[
     Sound1::HoustonProblem,
     Sound1::IChooseYou,
     Sound1::Laser,
-    Sound1::Bubbles,
+    Sound1::Lofi,
     Sound1::SickTheme,
     Sound1::ThatsMyFavorite,
     Sound1::WhatsYourFavoriteAminal,
@@ -414,6 +416,7 @@ impl Sound1 {
     fn filename(&self) -> &str {
         match self {
             Sound1::Alert => "./assets/alert.wav",
+            Sound1::Bubbles => "./assets/bubbles.wav",
             Sound1::Bye => "./assets/goodbye.wav",
             Sound1::CoolTheme => "./assets/cool-theme.wav",
             Sound1::DunDunDun => "./assets/dun-dun-dun.wav",
@@ -421,7 +424,7 @@ impl Sound1 {
             Sound1::HoustonProblem => "./assets/houston-problem.wav",
             Sound1::IChooseYou => "./assets/project-pat-i-choose-you.wav",
             Sound1::Laser => "./assets/laser.wav",
-            Sound1::Bubbles => "./assets/bubbles.wav",
+            Sound1::Lofi => "./assets/lofi.wav",
             Sound1::SickTheme => "./assets/sick-theme.wav",
             Sound1::ThatsMyFavorite => "./assets/thats-my-favorite.wav",
             Sound1::WhatsYourFavoriteAminal => "./assets/whats-your-favorite-aminal.wav",
@@ -1023,6 +1026,7 @@ const BTS_3D_SLIDE: i32 = 30;
 const MEGHNA_SLIDE: i32 = 37;
 const GAME_OF_LIFE_SLIDE: i32 = 19;
 const RECAP_SLIDE: i32 = 27;
+const NAMEDROP_SLIDE: i32 = 17;
 
 const TOTAL_TRANSITION_TIME_IN_SECS: f64 = 0.5;
 impl SlideNumberManager {
@@ -1168,8 +1172,6 @@ async fn main() {
     let crossfade_transition_material =
         load_fullscreen_effect(CROSSFADE_TRANSITION_FRAGMENT_SHADER);
 
-    let namedrop_slide_number = 17;
-
     let mut saved_ss: Option<Image> = None;
     let mut namedrop_slide_state = NamedropSlideState::new();
     let mut bouncy_balls: HashMap<i32, Vec<BouncyBallState>> = HashMap::new();
@@ -1188,7 +1190,7 @@ async fn main() {
     let mut timeleft = TimeLeftDisplay::new(args.presentation_length_in_secs).await;
     let mut next_ball_id: i32 = 0;
 
-    sounds.play_music(Sound1::Horror);
+    sounds.play_music(Sound1::Lofi);
 
     bg_color.insert(GAME_OF_LIFE_SLIDE, WHITE);
     bg_color.insert(RECAP_SLIDE, WHITE);
@@ -1639,7 +1641,6 @@ async fn main() {
                                 // ranges up there correctly.
                                 rotation: (ball.id % 1000) as f32
                                     + current_time as f32 * ((ball.id % 2) * 2 - 1) as f32,
-                                // rotation: current_time as f32 * ((i % 2) * 2 - 1) as f32 * 0.05                                    + i as f32,
                                 ..Default::default()
                             },
                         );
@@ -1656,7 +1657,7 @@ async fn main() {
                     }
                 }
             }
-            if slide_number > namedrop_slide_number {
+            if slide_number > NAMEDROP_SLIDE {
                 draw_mspp_title();
             }
             t.draw();
@@ -2165,6 +2166,8 @@ impl TimeLeftDisplay {
         let should_flash_bar = remaining_secs < FLASH_FOR_THE_LAST_SECS;
         let should_display_bar = !should_flash_bar || current_time.fract() > 0.5;
 
+        let fg_bar_width = sizex * remaining_fraction;
+
         if should_display_bar {
             let fg_height = self.bar_fg.height();
             draw_texture_ex(
@@ -2173,7 +2176,7 @@ impl TimeLeftDisplay {
                 y,
                 WHITE,
                 DrawTextureParams {
-                    dest_size: Some(vec2(sizex * remaining_fraction, sizey)),
+                    dest_size: Some(vec2(fg_bar_width, sizey)),
                     source: Some(Rect {
                         x: 0.0,
                         y: 0.0,
@@ -2202,10 +2205,30 @@ impl TimeLeftDisplay {
 
             let dimensions = measure_text(&time_left_text, None, time_left_font_size as _, 1.0);
 
+            let padding = 17.0;
+            let naive_textx = x + sizex * remaining_fraction + 10.0;
+            let inside_textx = x + sizex - dimensions.width - padding;
+
+            let textx = if naive_textx + dimensions.width + padding > x + sizex {
+                inside_textx
+            } else {
+                naive_textx
+            };
+            let texty = y + (sizey / 2.0) + (dimensions.height / 2.0);
+
+            let shadow_offset = 2.0;
+
             draw_text(
                 &time_left_text,
-                x + sizex * remaining_fraction + 10.0,
-                y + (sizey / 2.0) + (dimensions.height / 2.0),
+                textx + shadow_offset,
+                texty + shadow_offset,
+                time_left_font_size,
+                BLACK,
+            );
+            draw_text(
+                &time_left_text,
+                textx,
+                texty,
                 time_left_font_size,
                 time_left_color,
             );
